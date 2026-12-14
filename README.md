@@ -160,8 +160,12 @@ up another Worker; do not regenerate the existing secret for normal updates.
    list. To create a ticket, click **Back to AC creation** when opened from the creation modal, or return
    to Overview and click **Create AC & Jira ticket**. The connection,
    selected file, draft, and issue fields are preserved when switching views.
-   Generate and review your criteria. Enter an existing Jira **project key**,
-   an available **issue type** (for example Task or Story), and a summary.
+   Generate and review your criteria. Select an accessible Jira project from
+   the **Select Jira project** dropdown; each option shows its key and name and
+   fills the **project key** field. You can still enter the key manually if
+   project discovery is unavailable. **Settings > Reload projects** refreshes
+   the dropdown and preserves the selected key when it remains available.
+   Enter an available **issue type** (for example Task or Story) and a summary.
    The plugin does not assume which project or issue types exist on your site.
 5. Confirm the destination and draft, then click **Create Jira issue**.
    The edited draft becomes the description of **one** issue. It does not create

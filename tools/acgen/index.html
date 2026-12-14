@@ -143,13 +143,17 @@
         <p>Send your reviewed draft to <a href="https://vjyramesh.atlassian.net" target="_blank" rel="noopener noreferrer">vjyramesh.atlassian.net</a> as one issue. This does not send your original file to Jira.</p>
         <p id="jira-connection-summary" class="connection" role="status">Not connected. Open the Jira settings gear to configure the connection.</p>
         <sp-button id="create-settings" variant="secondary" type="button">Jira connection settings</sp-button>
+        <sp-field-label for="jira-project-select">Select Jira project</sp-field-label>
+        <select id="jira-project-select" aria-label="Select Jira project" disabled>
+          <option value="">Connect Jira to load projects</option>
+        </select>
         <sp-field-label for="jira-project">Jira project key</sp-field-label>
         <sp-textfield id="jira-project" label="Jira project key" placeholder="For example: WEB" pattern="[A-Z][A-Z0-9_]*" required></sp-textfield>
         <sp-field-label for="jira-type">Issue type</sp-field-label>
         <sp-textfield id="jira-type" label="Issue type" placeholder="For example: Task or Story" required></sp-textfield>
         <sp-field-label for="jira-summary">Issue summary</sp-field-label>
         <sp-textfield id="jira-summary" label="Issue summary" maxlength="255" required></sp-textfield>
-        <p class="hint">Use a project key and issue type available on your site. The entire edited draft above becomes the issue description, not a custom acceptance-criteria field. Projects requiring additional custom fields may reject creation.</p>
+        <p class="hint">Select a project above to fill its key, or enter the key manually if project discovery is unavailable. Use an issue type available on your site. Reload the project list from Settings. The entire edited draft above becomes the issue description, not a custom acceptance-criteria field. Projects requiring additional custom fields may reject creation.</p>
         <sp-checkbox id="jira-consent">I reviewed the draft and confirm creating one issue in the project above on vjyramesh.atlassian.net.</sp-checkbox>
         <div class="actions">
           <sp-button id="jira-create" variant="accent" type="button" disabled>Create Jira issue</sp-button>

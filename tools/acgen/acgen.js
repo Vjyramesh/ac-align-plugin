@@ -375,8 +375,16 @@ get('jira-disconnect').addEventListener('click', async () => {
   }
 });
 
+get('jira-project-select').addEventListener('change', () => {
+  get('jira-project').value = get('jira-project-select').value;
+  get('jira-consent').checked = false;
+});
+
 ['jira-project', 'jira-type', 'jira-summary'].forEach((id) => {
-  get(id).addEventListener('input', () => { get('jira-consent').checked = false; });
+  get(id).addEventListener('input', () => {
+    if (id === 'jira-project') get('jira-project-select').value = get(id).value;
+    get('jira-consent').checked = false;
+  });
 });
 
 get('jira-unlock').addEventListener('change', (event) => {

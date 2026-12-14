@@ -8,7 +8,8 @@ function options(id, placeholder, items, valueKey = 'id') {
     if (item[valueKey] == null || typeof item.name !== 'string') {
       throw new Error('Jira returned invalid project, board, sprint, or issue type metadata.');
     }
-    return new Option(item.name, String(item[valueKey]));
+    const label = valueKey === 'key' ? `${item.key} - ${item.name}` : item.name;
+    return new Option(label, String(item[valueKey]));
   });
   select.replaceChildren(new Option(placeholder, ''), ...entries);
 }
@@ -51,6 +52,7 @@ export default function initJiraWorkspace({ getConnection, runOperation }) {
     ['dashboard-project', 'dashboard-scope', 'jira-projects-refresh'].forEach((id) => {
       get(id).disabled = busy || !connected;
     });
+    get('jira-project-select').disabled = busy || !connected || get('jira-project-select').options.length < 2;
     get('dashboard-board').disabled = busy || get('dashboard-board').options.length < 2;
     get('dashboard-sprint').disabled = busy || get('dashboard-sprint').options.length < 2;
     ['dashboard-refresh', 'dashboard-apply', 'issues-refresh', 'issues-search', 'issue-search', 'issue-filter'].forEach((id) => {
@@ -109,6 +111,7 @@ export default function initJiraWorkspace({ getConnection, runOperation }) {
     selectedIssue = undefined;
     commentsPage = undefined;
     options('dashboard-project', 'Connect Jira first', []);
+    options('jira-project-select', 'Connect Jira to load projects', []);
     options('dashboard-board', 'Choose a project first', []);
     options('dashboard-sprint', 'Choose a board first', []);
     options('issue-filter', 'All issue types', []);
@@ -134,6 +137,7 @@ export default function initJiraWorkspace({ getConnection, runOperation }) {
 
   async function loadProjects() {
     const current = connection();
+    options('jira-project-select', 'Projects not loaded; enter a key below', []);
     const capabilities = [
       ['Search', current.hasTool('searchJiraIssuesUsingJql')],
       ['Ticket details', current.hasTool('getJiraIssue')],
@@ -145,6 +149,8 @@ export default function initJiraWorkspace({ getConnection, runOperation }) {
     get('jira-capabilities').textContent = capabilities.map(([name, available]) => `${name}: ${available ? 'available' : 'not exposed'}`).join(' / ');
     const projects = await current.projects();
     options('dashboard-project', projects.length ? 'Choose a project' : 'No accessible projects', projects, 'key');
+    options('jira-project-select', projects.length ? 'Choose a project' : 'No accessible projects', projects, 'key');
+    get('jira-project-select').value = get('jira-project').value;
     options('dashboard-board', 'Choose a project first', []);
     options('dashboard-sprint', 'Choose a board first', []);
     options('issue-filter', 'All issue types', []);
