@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { configuration } from '../config.js';
+import { allowsPluginOrigin, configuration } from '../config.js';
 import { identifier, Sessions } from '../sessions.js';
 import { createJiraService, OAuthProvider, validateCallback } from '../jira.js';
 import { createHandler } from '../http.js';
@@ -61,7 +61,7 @@ async function fixture() {
     callTool: async (request) => {
       calls.push(request);
       if (request.name === 'getAccessibleAtlassianResources') {
-        return result([{ id: 'target-cloud', url: config.site }]);
+        return result({ data: { resources: [{ cloudId: 'target-cloud', url: config.site }] } });
       }
       if (request.name === 'getJiraIssue') return result({ key: 'WEB-1' });
       if (writeFails) throw new Error('private-provider-response-and-token');
@@ -114,6 +114,84 @@ async function fixture() {
   };
 }
 
+test('allows all opted-in local ports and project branches without accepting unrelated origins', () => {
+  const config = configuration({
+    PUBLIC_ORIGIN: 'https://acgen-jira.example.com',
+    PLUGIN_ORIGINS: 'https://da.live',
+    PLUGIN_AEM_PROJECT: 'ac-align-plugin--vjyramesh',
+    ALLOW_LOCAL_PLUGIN_ORIGINS: 'true',
+    SESSION_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+  });
+  [
+    'https://da.live',
+    'http://localhost:4000',
+    'http://localhost:65535',
+    'https://localhost:4443',
+    'http://127.0.0.1:5123',
+    'http://[::1]:32000',
+    'https://feature--ac-align-plugin--vjyramesh.aem.page',
+    'https://main--ac-align-plugin--vjyramesh.aem.live',
+  ].forEach((value) => assert.equal(allowsPluginOrigin(config, value), true, value));
+  [
+    'null',
+    'file:///tools/acgen/index.html',
+    'http://localhost.evil.example:4000',
+    'http://127.0.0.1.evil.example:4000',
+    'http://192.168.1.10:4000',
+    'https://da.live.evil.example',
+    'https://da.live/path',
+    'https://feature--other-project--vjyramesh.aem.page',
+    'https://feature--ac-align-plugin--other-owner.aem.page',
+    'https://feature--ac-align-plugin--vjyramesh.aem.page.evil.example',
+    'https://nested.feature--ac-align-plugin--vjyramesh.aem.page',
+    'http://feature--ac-align-plugin--vjyramesh.aem.page',
+    'https://feature--ac-align-plugin--vjyramesh.aem.page:8443',
+  ].forEach((value) => assert.equal(allowsPluginOrigin(config, value), false, value));
+  assert.equal(allowsPluginOrigin({ ...config, allowLocalOrigins: false }, 'http://localhost:4000'), false);
+  assert.equal(allowsPluginOrigin({ ...config, aemProject: '' }, 'https://main--ac-align-plugin--vjyramesh.aem.page'), false);
+});
+
+test('distinguishes rejected origins from missing or malformed sign-in parameters before storing credentials', async () => {
+  const f = await fixture();
+  await Promise.all([
+    {
+      origin: 'https://untrusted.example',
+      state: f.state,
+      challenge: hash(f.verifier),
+      status: 403,
+      error: /plugin origin is not allowed/,
+    },
+    {
+      origin: pluginOrigin,
+      challenge: hash(f.verifier),
+      status: 400,
+      error: /state is missing or invalid/,
+    },
+    {
+      origin: pluginOrigin,
+      state: f.state,
+      status: 400,
+      error: /proof is missing or invalid/,
+    },
+    {
+      origin: pluginOrigin,
+      state: f.state,
+      challenge: 'invalid',
+      status: 400,
+      error: /proof is missing or invalid/,
+    },
+  ].map(async ({
+    origin: value, state, challenge, status, error,
+  }) => {
+    await assert.rejects(f.service.begin(value, state, challenge), (failure) => {
+      assert.equal(failure.status, status);
+      assert.match(failure.message, error);
+      return true;
+    });
+  }));
+  assert.equal(f.storage.values.size, 0);
+});
+
 test('OAuth credentials stay encrypted, the session rotates, and result delivery requires a one-use proof', async (t) => {
   const f = await fixture(t);
   const begun = await f.service.begin(pluginOrigin, f.state, hash(f.verifier));
@@ -156,7 +234,7 @@ test('rejects callback state/issuer/replay, untrusted redirects, and missing PKC
   const query = new URLSearchParams({ state: pending.pending.state, iss: issuer, code: 'fixture-code' });
   await f.service.complete(begun.id, query);
   await assert.rejects(f.service.complete(begun.id, query), /missing/);
-  await assert.rejects(f.service.begin('https://untrusted.example', identifier(), hash(identifier())), /Untrusted/);
+  await assert.rejects(f.service.begin('https://untrusted.example', identifier(), hash(identifier())), /plugin origin is not allowed/);
 });
 
 test('real MCP SDK discovers OAuth, registers a client, and exchanges an S256 proof without exposing tokens', async (t) => {

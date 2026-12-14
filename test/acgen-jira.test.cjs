@@ -4,7 +4,10 @@ const { readFile } = require('node:fs/promises');
 
 let jira;
 before(async () => {
-  const source = await readFile(new URL('../tools/acgen/acgen-jira.js', `file://${__filename}`), 'utf8');
+  const helper = await readFile(new URL('../scripts/jira-mcp.js', `file://${__filename}`), 'utf8');
+  const helperURL = `data:text/javascript;base64,${Buffer.from(helper).toString('base64')}`;
+  const source = (await readFile(new URL('../tools/acgen/acgen-jira.js', `file://${__filename}`), 'utf8'))
+    .replace('../../scripts/jira-mcp.js', helperURL);
   jira = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 });
 
@@ -70,7 +73,9 @@ test('discovers paginated tools and validates the exact site without creating an
 
 test('refuses inaccessible sites, missing tools and unsupported additional required fields', async () => {
   const wrongSite = new jira.JiraConnection(fakeClient({
-    callTool: async () => ({ structuredContent: [{ id: 'wrong', url: 'https://another.atlassian.net' }] }),
+    callTool: async () => ({
+      structuredContent: { data: { resources: [{ cloudId: 'wrong', url: 'https://another.atlassian.net' }] } },
+    }),
   }));
   await assert.rejects(wrongSite.inspect(), /cannot access/);
   await assert.rejects(wrongSite.createIssue(input), /Connect and test/);
@@ -88,8 +93,29 @@ test('refuses inaccessible sites, missing tools and unsupported additional requi
   assert.equal(connection.attempted, false);
 });
 
+test('reads Atlassian v2 data envelopes and cloudId from structured and JSON text responses', async () => {
+  for (const structured of [true, false]) {
+    const client = fakeClient({
+      callTool: async (request) => {
+        const data = request.name === 'getAccessibleAtlassianResources'
+          ? { resources: [{ cloudId: 'v2-cloud', url: jira.JIRA_SITE }] }
+          : { key: 'WEB-42' };
+        return structured
+          ? { structuredContent: { data } }
+          : { content: [{ type: 'text', text: JSON.stringify({ data }) }] };
+      },
+    });
+    const connection = new jira.JiraConnection(client);
+    await connection.inspect();
+    assert.equal(connection.cloudId, 'v2-cloud');
+    assert.deepEqual(await connection.createIssue(input), {
+      key: 'WEB-42', url: `${jira.JIRA_SITE}/browse/WEB-42`,
+    });
+  }
+});
+
 test('does not retry writes after lost responses, rejected tools or unknown issue keys', async () => {
-  for (const response of ['network', 'tool-error', 'unknown-key']) {
+  for (const response of ['network', 'tool-error', 'envelope-error', 'envelope-data-error', 'unknown-key']) {
     let writes = 0;
     const client = fakeClient();
     const baseCall = client.callTool;
@@ -98,6 +124,8 @@ test('does not retry writes after lost responses, rejected tools or unknown issu
       writes += 1;
       if (response === 'network') throw new Error('private request details');
       if (response === 'tool-error') return { isError: true, content: [{ type: 'text', text: 'private error' }] };
+      if (response === 'envelope-error') return { structuredContent: { error: true, data: { key: 'WEB-42' } } };
+      if (response === 'envelope-data-error') return { structuredContent: { data: { error: true, key: 'WEB-42' } } };
       return { structuredContent: { id: '123' } };
     };
     const connection = new jira.JiraConnection(client);

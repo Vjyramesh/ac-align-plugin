@@ -3,8 +3,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { auth } from '@modelcontextprotocol/sdk/client/auth.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker';
-import { HttpError } from './config.js';
+import { allowsPluginOrigin, HttpError } from './config.js';
 import { identifier, validIdentifier } from './sessions.js';
+// eslint-disable-next-line import/no-relative-packages -- Bundle the shared static parser.
+import { jiraToolData, findJiraCloudId } from '../scripts/jira-mcp.js';
 
 const ENDPOINT = 'https://mcp.atlassian.com/v2/mcp?tools=all';
 const SCOPE = 'read:me read:account offline_access read:jira:agent-interface write:jira:agent-interface search:jira:agent-interface';
@@ -132,9 +134,11 @@ async function withClient(provider, action) {
 }
 
 function data(result) {
-  if (result?.isError) throw new HttpError(502, 'Jira rejected the operation. Check permissions and required fields.');
-  if (result?.structuredContent) return result.structuredContent;
-  return JSON.parse(result?.content?.filter((part) => part.type === 'text').map((part) => part.text).join('\n'));
+  try {
+    return jiraToolData(result);
+  } catch (error) {
+    throw new HttpError(502, error.message);
+  }
 }
 
 export function validateCallback(session, state, issuer) {
@@ -167,9 +171,14 @@ export function createJiraService(config, store, dependencies = {}) {
     .update(`${pluginOrigin}:${state}`).digest('hex');
 
   async function begin(pluginOrigin, clientState, challenge) {
-    if (!config.allowedOrigins.has(pluginOrigin)
-      || !validIdentifier(clientState) || !validIdentifier(challenge)) {
-      throw new HttpError(403, 'Untrusted plugin origin or invalid sign-in state.');
+    if (!allowsPluginOrigin(config, pluginOrigin)) {
+      throw new HttpError(403, 'The plugin origin is not allowed. Check Worker configuration and start sign-in with Connect Jira.');
+    }
+    if (!validIdentifier(clientState)) {
+      throw new HttpError(400, 'Jira sign-in state is missing or invalid. Reload the plugin in this browser and click Connect Jira again.');
+    }
+    if (!validIdentifier(challenge)) {
+      throw new HttpError(400, 'Jira sign-in proof is missing or invalid. Reload the plugin in this browser and click Connect Jira again.');
     }
     await store.prune();
     const id = identifier();
@@ -220,12 +229,11 @@ export function createJiraService(config, store, dependencies = {}) {
       const resources = await connect(oauth, async (client) => data(await client.callTool({
         name: 'getAccessibleAtlassianResources', arguments: {},
       })));
-      const sites = Array.isArray(resources) ? resources : resources?.resources;
-      const site = sites?.find((item) => item.url?.replace(/\/$/, '') === config.site);
-      if (!site || typeof site.id !== 'string' || !site.id) {
+      const cloudId = findJiraCloudId(resources, config.site);
+      if (!cloudId) {
         throw new HttpError(403, 'Your Atlassian account cannot access the configured Jira site.');
       }
-      session.cloudId = site.id;
+      session.cloudId = cloudId;
       session.site = config.site;
       session.expiresAt = Date.now() + 8 * 60 * 60000;
       delete session.verifier;
@@ -242,7 +250,7 @@ export function createJiraService(config, store, dependencies = {}) {
   }
 
   async function signInResult(pluginOrigin, state, verifier) {
-    if (!config.allowedOrigins.has(pluginOrigin)
+    if (!allowsPluginOrigin(config, pluginOrigin)
       || !validIdentifier(state) || !validIdentifier(verifier)) {
       throw new HttpError(403, 'Invalid plugin sign-in request.');
     }

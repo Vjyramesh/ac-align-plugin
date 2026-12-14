@@ -1,22 +1,7 @@
 /* eslint max-classes-per-file: ["error", 2] -- Jira adapter and authenticated Worker client. */
-export const JIRA_SITE = 'https://vjyramesh.atlassian.net';
+import { jiraToolData as toolData, findJiraCloudId } from '../../scripts/jira-mcp.js';
 
-function toolData(result) {
-  if (!result || typeof result !== 'object') {
-    throw new Error('Jira returned an invalid tool response. Check Jira before attempting another creation.');
-  }
-  if (result.isError) {
-    throw new Error('Jira rejected the operation. Check app authorization, project permissions, and required fields.');
-  }
-  if (result.structuredContent) return result.structuredContent;
-  const text = result.content?.filter((part) => part.type === 'text')
-    .map((part) => part.text).join('\n');
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error('Jira returned an unrecognized response. Check Jira before attempting another creation.');
-  }
-}
+export const JIRA_SITE = 'https://vjyramesh.atlassian.net';
 
 export function jiraErrorMessage(error) {
   if (error.backend) return error.message;
@@ -177,13 +162,11 @@ export class JiraConnection {
       throw new Error(jiraErrorMessage(error));
     }
     const resources = toolData(result);
-    const sites = Array.isArray(resources) ? resources : resources?.resources;
-    if (!Array.isArray(sites)) throw new Error('Jira returned an invalid site list.');
-    const site = sites.find((resource) => resource?.url?.replace(/\/$/, '') === JIRA_SITE);
-    if (!site || typeof site.id !== 'string' || !site.id) {
+    const cloudId = findJiraCloudId(resources, JIRA_SITE);
+    if (!cloudId) {
       throw new Error('This account cannot access https://vjyramesh.atlassian.net. Connect with an authorized account.');
     }
-    this.cloudId = site.id;
+    this.cloudId = cloudId;
   }
 
   hasTool(...names) {

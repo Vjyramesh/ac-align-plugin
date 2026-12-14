@@ -174,6 +174,10 @@ up another Worker; do not regenerate the existing secret for normal updates.
 The plugin checks the server-advertised schema and reports unsupported required
 fields rather than silently dropping them. Jira project-specific required fields
 may still cause rejection. Drafts sent to Jira are limited to 32,000 characters.
+The browser and Worker share a response parser for Atlassian v2 `data` envelopes
+and accessible-site `cloudId` values, with support for legacy direct responses
+and `id` fields. The configured Jira site must still match an accessible site;
+response parsing does not bypass account or project permissions.
 
 ### Updating existing Jira issues
 
@@ -224,13 +228,18 @@ until the public origin and encryption secret are configured.
 
 1. In [worker/wrangler.toml](./worker/wrangler.toml), set `PUBLIC_ORIGIN` to the
    exact URL printed by deployment, without a path. Set `JIRA_SITE` if needed.
-2. Set `PLUGIN_ORIGINS` to a comma-separated allowlist of exact **plugin iframe
-   origins**, for example `https://main--ac-align-plugin--vjyramesh.aem.page`.
-   This is normally not `https://da.live`. The current allowlist includes the
-   main `.aem.page` and `.aem.live` sites, `http://localhost:3000`,
-   `http://127.0.0.1:3100`, and `http://localhost:3100`. Browsers treat
-   `localhost` and `127.0.0.1` as different origins; list each address you use.
-   Remove unused local origins for production. Wildcards are not supported.
+2. Configure allowed plugin environments:
+   - `PLUGIN_ORIGINS` lists additional exact origins, currently `https://da.live`.
+   - `PLUGIN_AEM_PROJECT = "ac-align-plugin--vjyramesh"` permits all branches
+     of this repository on HTTPS `.aem.page` and `.aem.live`, including the
+     plugin iframe's own origin. Other repositories and owners are not trusted.
+   - `ALLOW_LOCAL_PLUGIN_ORIGINS = "true"` permits HTTP/HTTPS loopback origins
+     on any port: `localhost`, `127.0.0.1`, and `[::1]`. For example,
+     `http://localhost:4000` works without adding another allowlist entry.
+     Set this to `"false"` to disable local development access in production.
+   Arbitrary websites, opaque (`null`) origins, and originless browser API
+   requests remain rejected. CORS, sign-in initialization, and result polling
+   use the same policy; application sessions still bind to their exact origin.
 3. Generate and upload a private session-encryption key, then redeploy. Run from
    `worker/`; the generated key goes directly to Cloudflare secret storage:
 
@@ -288,7 +297,7 @@ Run the focused automated checks:
 ```sh
 node --test test/acgen.test.cjs test/acgen-jira.test.cjs
 npm test --prefix worker
-npx --no-install eslint 'tools/acgen/*.js' 'worker/**/*.js'
+npx --no-install eslint 'tools/acgen/*.js' 'worker/**/*.js' scripts/jira-mcp.js
 npx --no-install stylelint 'tools/acgen/*.css'
 ```
 

@@ -1,5 +1,7 @@
 import { Buffer } from 'node:buffer';
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
 export class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -10,7 +12,7 @@ export class HttpError extends Error {
 
 export function origin(value) {
   const url = new URL(value);
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const local = LOOPBACK_HOSTS.has(url.hostname);
   if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && local))
     || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
     throw new Error('Use an HTTPS origin, or an HTTP loopback origin for development.');
@@ -18,11 +20,36 @@ export function origin(value) {
   return url.origin;
 }
 
+export function allowsPluginOrigin(config, value) {
+  if (config.allowedOrigins.has(value)) return true;
+  let url;
+  try {
+    if (origin(value) !== value) return false;
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (config.allowLocalOrigins && LOOPBACK_HOSTS.has(url.hostname)) return true;
+  if (!config.aemProject || url.protocol !== 'https:' || url.port) return false;
+  const [site, service, domain, extra] = url.hostname.split('.');
+  const suffix = `--${config.aemProject}`;
+  return extra === undefined && service === 'aem' && ['page', 'live'].includes(domain)
+    && site.endsWith(suffix) && /^[a-z0-9][a-z0-9-]*$/.test(site.slice(0, -suffix.length));
+}
+
 export function configuration(env) {
   if (!env.PUBLIC_ORIGIN) throw new HttpError(503, 'Set PUBLIC_ORIGIN to the deployed Worker origin.');
   const publicOrigin = origin(env.PUBLIC_ORIGIN);
   if (!env.PLUGIN_ORIGINS) throw new HttpError(503, 'Set PLUGIN_ORIGINS to the exact plugin origins.');
   const allowedOrigins = new Set(env.PLUGIN_ORIGINS.split(',').map((value) => origin(value.trim())));
+  const localOrigins = env.ALLOW_LOCAL_PLUGIN_ORIGINS || 'false';
+  if (!['true', 'false'].includes(localOrigins)) {
+    throw new HttpError(503, 'ALLOW_LOCAL_PLUGIN_ORIGINS must be "true" or "false".');
+  }
+  const aemProject = env.PLUGIN_AEM_PROJECT || '';
+  if (aemProject && !/^[a-z0-9][a-z0-9-]*--[a-z0-9][a-z0-9-]*$/.test(aemProject)) {
+    throw new HttpError(503, 'PLUGIN_AEM_PROJECT must be a lowercase repository--owner identifier.');
+  }
   const site = origin(env.JIRA_SITE || 'https://vjyramesh.atlassian.net');
   if (!new URL(site).hostname.endsWith('.atlassian.net') || !site.startsWith('https:')) {
     throw new Error('JIRA_SITE must be a Jira Cloud HTTPS origin.');
@@ -35,6 +62,8 @@ export function configuration(env) {
   return {
     publicOrigin,
     allowedOrigins,
+    allowLocalOrigins: localOrigins === 'true',
+    aemProject,
     site,
     encryptionKey: Buffer.from(key, 'base64'),
     callback: `${publicOrigin}/oauth/callback`,

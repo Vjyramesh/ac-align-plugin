@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { Miniflare, Response as RuntimeResponse, convertV4MiniflareOptions } from 'miniflare';
 
 const publicOrigin = 'https://acgen-jira.example.com';
-const pluginOrigin = 'https://main--ac-align-plugin--vjyramesh.aem.page';
+const pluginOrigin = 'http://localhost:4000';
 const issuer = 'https://auth.atlassian.com';
 const reply = (value, status = 200) => new RuntimeResponse(JSON.stringify(value), {
   status, headers: { 'Content-Type': 'application/json' },
@@ -79,14 +79,20 @@ test('Workers runtime completes OAuth, persists encrypted sessions across restar
             name: 'getJiraIssue',
             inputSchema: { type: 'object', properties: { cloudId: { type: 'string' } } },
             outputSchema: {
-              type: 'object', properties: { key: { type: 'string' } }, required: ['key'],
+              type: 'object',
+              properties: {
+                data: {
+                  type: 'object', properties: { key: { type: 'string' } }, required: ['key'],
+                },
+              },
+              required: ['data'],
             },
           }],
         };
       } else if (body.method === 'tools/call') {
         let value;
         if (body.params.name === 'getAccessibleAtlassianResources') {
-          value = [{ id: 'target-cloud', url: 'https://vjyramesh.atlassian.net' }];
+          value = { resources: [{ cloudId: 'target-cloud', url: 'https://vjyramesh.atlassian.net' }] };
         } else if (body.params.name === 'getJiraIssue') {
           value = { key: 'WEB-1' };
         } else if (body.params.name === 'editJiraIssue') {
@@ -96,7 +102,10 @@ test('Workers runtime completes OAuth, persists encrypted sessions across restar
         } else {
           throw new Error('Unexpected mocked Jira tool.');
         }
-        result = { content: [{ type: 'text', text: JSON.stringify(value) }] };
+        result = {
+          structuredContent: { data: value },
+          content: [{ type: 'text', text: JSON.stringify({ data: value }) }],
+        };
       } else {
         throw new Error('Unexpected mocked MCP method.');
       }
@@ -114,7 +123,9 @@ test('Workers runtime completes OAuth, persists encrypted sessions across restar
     resourcePersistencePath: directory,
     bindings: {
       PUBLIC_ORIGIN: publicOrigin,
-      PLUGIN_ORIGINS: pluginOrigin,
+      PLUGIN_ORIGINS: 'https://da.live',
+      PLUGIN_AEM_PROJECT: 'ac-align-plugin--vjyramesh',
+      ALLOW_LOCAL_PLUGIN_ORIGINS: 'true',
       JIRA_SITE: 'https://vjyramesh.atlassian.net',
       SESSION_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
     },
@@ -153,6 +164,17 @@ test('Workers runtime completes OAuth, persists encrypted sessions across restar
   assert.equal(access.status, 'connected');
   assert.match(access.session, /^[a-f0-9]{64}$/);
   const headers = { ...resultHeaders, Authorization: `Bearer ${access.session}` };
+  const branchOrigin = 'https://feature--ac-align-plugin--vjyramesh.aem.page';
+  const branchPreflight = await fetch('/rpc', { method: 'OPTIONS', headers: { Origin: branchOrigin } });
+  assert.equal(branchPreflight.status, 204);
+  assert.equal(branchPreflight.headers.get('access-control-allow-origin'), branchOrigin);
+  const crossOrigin = await fetch('/rpc', {
+    method: 'POST',
+    headers: { ...headers, Origin: branchOrigin },
+    body: JSON.stringify({ method: 'tools/list' }),
+  });
+  assert.equal(crossOrigin.status, 401);
+  assert.equal(crossOrigin.headers.get('access-control-allow-origin'), branchOrigin);
   const call = (params) => fetch('/rpc', { method: 'POST', headers, body: JSON.stringify(params) });
   const catalog = await call({ method: 'tools/list' });
   assert.equal(catalog.status, 200);

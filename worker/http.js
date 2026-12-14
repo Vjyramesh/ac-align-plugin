@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { HttpError } from './config.js';
+import { allowsPluginOrigin, HttpError } from './config.js';
 import { validIdentifier } from './sessions.js';
 
 async function json(request) {
@@ -48,7 +48,7 @@ export function responseHeaders(request, config) {
   if (new URL(request.url).origin !== config.publicOrigin) throw new HttpError(403, 'Untrusted Worker host.');
   const pluginOrigin = request.headers.get('origin');
   if (pluginOrigin) {
-    if (!config.allowedOrigins.has(pluginOrigin)) throw new HttpError(403, 'Untrusted plugin origin.');
+    if (!allowsPluginOrigin(config, pluginOrigin)) throw new HttpError(403, 'Untrusted plugin origin.');
     headers.set('Access-Control-Allow-Origin', pluginOrigin);
     headers.set('Vary', 'Origin');
     headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
