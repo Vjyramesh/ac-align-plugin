@@ -2,6 +2,7 @@ import { generateCriteria, formatCriteria, draftToHTML } from './acgen-api.js';
 import { validateMeetingFile, readMeetingFile } from './acgen-file.js';
 import { connectJira } from './acgen-jira.js';
 import loadSpectrum from './acgen-spectrum.js';
+import initJiraWorkspace from './acgen-jira-ui.js';
 
 const get = (id) => document.getElementById(id);
 let actions;
@@ -10,14 +11,16 @@ let draftInputs;
 let fileRevision = 0;
 let jiraConnection;
 let jiraBusy = false;
+let jiraSignin;
 let jiraAttempted = false;
 let activeWorkspace = 'overview';
 let settingsReturnWorkspace = 'overview';
 let settingsReturnToCreation = false;
+let jiraWorkspace;
 
 const workspaces = {
   overview: ['Delivery overview', 'See sprint or project progress, then turn the next meeting decision into action.', 'OVERVIEW'],
-  'work-items': ['Jira work items', 'A shared place to view, review, and eventually update stories and tasks.', 'JIRA WORK ITEMS'],
+  'work-items': ['Jira work items', 'View, review, and update Jira stories and tasks.', 'JIRA WORK ITEMS'],
   verification: ['AC verification', 'Compare a ticket with a selected page and review criterion-level evidence.', 'AC VERIFICATION'],
   quality: ['Page quality', 'Review Lighthouse and SEO health, then prioritize improvements.', 'PAGE QUALITY'],
   settings: ['Workspace settings', 'Manage the connections that power your delivery workflow.', 'SETTINGS'],
@@ -25,6 +28,7 @@ const workspaces = {
 
 function showWorkspace(name, focus = true) {
   if (request || jiraBusy) return;
+  if (get('issue-dialog').open && !jiraWorkspace.canCloseIssue()) return;
   get('issue-dialog').close();
   get('create-dialog').close();
   document.querySelectorAll('.workspace-view').forEach((view) => {
@@ -47,11 +51,22 @@ document.querySelectorAll('[data-workspace]').forEach((button) => {
   button.addEventListener('click', () => showWorkspace(button.dataset.workspace));
 });
 
-get('issue-close').addEventListener('click', () => get('issue-dialog').close());
+function closeIssue() {
+  if (!request && !jiraBusy && jiraWorkspace.canCloseIssue()) get('issue-dialog').close();
+}
+
+get('issue-close').addEventListener('click', closeIssue);
+get('issue-dialog').addEventListener('cancel', (event) => {
+  event.preventDefault();
+  closeIssue();
+});
+get('issue-dialog').addEventListener('close', () => {
+  if (!get('issue-dialog').open) get('workspace-messages').append(get('error'));
+});
 get('issue-dialog').addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     event.preventDefault();
-    get('issue-dialog').close();
+    closeIssue();
   }
 });
 
@@ -77,84 +92,11 @@ get('create-dialog').addEventListener('keydown', (event) => {
   }
 });
 
-const sampleProgress = {
-  'sprint-24': {
-    title: 'Sprint 24', total: 24, done: 15, active: 6, todo: 3, blocked: 2,
-  },
-  'sprint-25': {
-    title: 'Sprint 25', total: 18, done: 6, active: 8, todo: 4, blocked: 3,
-  },
-  project: {
-    title: 'Website redesign', total: 80, done: 42, active: 22, todo: 16, blocked: 5,
-  },
-};
-
-function updateOverview() {
-  const projectScope = get('dashboard-scope').value === 'project';
-  const progress = sampleProgress[projectScope ? 'project' : get('dashboard-sprint').value];
-  const metrics = { ...progress, percent: `${Math.round((progress.done / progress.total) * 100)}%` };
-  document.querySelectorAll('[data-progress-metric]').forEach((metric) => {
-    metric.textContent = metrics[metric.dataset.progressMetric];
-  });
-  get('dashboard-scope-label').textContent = projectScope ? 'PROJECT OVERVIEW' : 'SPRINT OVERVIEW';
-  get('dashboard-scope-title').textContent = progress.title;
-  get('dashboard-sprint-field').hidden = projectScope;
-  get('dashboard-progress').max = progress.total;
-  get('dashboard-progress').value = progress.done;
-  get('dashboard-progress-summary').textContent = `${progress.done} of ${progress.total} work items completed`;
-  get('dashboard-blockers').textContent = `${progress.blocked} blocked work items`;
-}
-
-['dashboard-scope', 'dashboard-sprint'].forEach((id) => {
-  get(id).addEventListener('change', updateOverview);
-});
-
-const sampleIssues = {
-  hero: {
-    key: 'DEMO-101 / STORY',
-    title: 'Build the product hero',
-    status: 'In progress',
-    description: 'Create a responsive product hero with a clear title, image, and primary call to action.',
-    criteria: ['The title and primary action are visible.', 'The primary action opens the agreed destination.', 'The layout fits mobile, tablet, and desktop.', 'The image has meaningful alternative text.'],
-  },
-  navigation: {
-    key: 'DEMO-102 / TASK',
-    title: 'Improve mobile navigation',
-    status: 'To do',
-    description: 'Make the mobile navigation easy to open, explore, and dismiss.',
-    criteria: ['The menu can be opened with a keyboard.', 'The expanded state is announced to assistive technology.', 'Escape closes the menu and restores focus.'],
-  },
-  seo: {
-    key: 'DEMO-103 / TASK',
-    title: 'Complete page metadata',
-    status: 'In review',
-    description: 'Provide clear page metadata for search engines and link previews.',
-    criteria: ['The page has a unique, descriptive title.', 'A relevant meta description is present.', 'The canonical URL points to the intended published page.'],
-  },
-};
-
-document.querySelectorAll('[data-sample-issue]').forEach((button) => {
-  button.addEventListener('click', () => {
-    const issue = sampleIssues[button.dataset.sampleIssue];
-    document.querySelectorAll('[data-sample-issue]').forEach((row) => {
-      row.setAttribute('aria-pressed', String(row === button));
-    });
-    get('detail-key').textContent = issue.key;
-    get('issue-detail-title').textContent = issue.title;
-    get('detail-status').textContent = issue.status;
-    get('detail-description').textContent = issue.description;
-    get('detail-criteria').replaceChildren(...issue.criteria.map((criterion) => {
-      const item = document.createElement('li');
-      item.textContent = criterion;
-      return item;
-    }));
-    document.querySelector('[data-selected-ticket]').textContent = `${issue.key.split(' / ')[0]} / ${issue.title}`;
-    get('issue-dialog').showModal();
-    get('issue-detail-title').focus();
-  });
-});
-
 function showError(message) {
+  let container = 'workspace-messages';
+  if (get('create-dialog').open) container = 'creation-messages';
+  if (get('issue-dialog').open) container = 'issue-messages';
+  get(container).append(get('error'));
   get('error').textContent = message;
   get('error').hidden = false;
   get('status').textContent = '';
@@ -207,7 +149,7 @@ function updateDraft() {
   get('insert').disabled = !actions?.sendHTML || !hasDraft || busy || stale;
   get('copy').disabled = !hasDraft || busy;
   get('download').disabled = !hasDraft || busy;
-  get('jira-create').disabled = !jiraConnection || !hasDraft || busy || stale || jiraAttempted;
+  get('jira-create').disabled = !jiraConnection?.hasTool('createJiraIssue') || !hasDraft || busy || stale || jiraAttempted;
 }
 
 function setBusy() {
@@ -224,22 +166,37 @@ function setBusy() {
   ['open-create', 'create-close', 'create-settings', 'configure-overview'].forEach((id) => {
     get(id).disabled = busy;
   });
-  document.querySelectorAll('[data-workspace], [data-sample-issue]').forEach((button) => {
+  document.querySelectorAll('[data-workspace]').forEach((button) => {
     button.disabled = busy;
   });
   get('cancel').hidden = !request;
   get('busy').hidden = !busy;
   get('jira-connect').disabled = busy || Boolean(jiraConnection);
-  get('jira-disconnect').disabled = busy;
-  ['jira-email', 'jira-token'].forEach((id) => {
-    get(id).disabled = busy || Boolean(jiraConnection);
-  });
+  get('jira-disconnect').disabled = busy || !jiraConnection;
+  get('jira-signin-cancel').hidden = !jiraSignin;
+  get('jira-backend').disabled = busy || Boolean(jiraConnection);
   ['jira-project', 'jira-type', 'jira-summary', 'jira-consent', 'jira-unlock'].forEach((id) => {
     get(id).disabled = busy;
   });
   get('generate').textContent = request ? 'Generating...' : 'Generate acceptance criteria';
   get('results').setAttribute('aria-busy', String(busy));
+  jiraWorkspace?.updateControls(busy);
   updateDraft();
+}
+
+async function runJiraOperation(operation) {
+  if (request || jiraBusy) return;
+  jiraBusy = true;
+  clearError();
+  setBusy();
+  try {
+    await operation();
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    jiraBusy = false;
+    setBusy();
+  }
 }
 
 function validateFields(ids) {
@@ -341,10 +298,9 @@ get('meeting-file').addEventListener('change', () => {
 async function disconnectJira() {
   const previous = jiraConnection;
   jiraConnection = undefined;
-  get('jira-email').value = '';
-  get('jira-token').value = '';
+  jiraWorkspace.reset();
   get('jira-consent').checked = false;
-  setJiraStatus('Not connected. Open Jira settings to configure the connection. Credentials cleared.');
+  setJiraStatus('Not connected. Connect Jira in Settings to sign in with Atlassian.');
   updateDraft();
   if (previous) await previous.close();
 }
@@ -383,22 +339,26 @@ get('clear').addEventListener('click', async () => {
 get('jira-connect').addEventListener('click', async () => {
   if (jiraBusy || request || jiraConnection) return;
   clearError();
-  if (!validateFields(['jira-email', 'jira-token'])) return;
+  if (!validateFields(['jira-backend'])) return;
   jiraBusy = true;
+  jiraSignin = new AbortController();
   setBusy();
-  setJiraStatus('Connecting to Atlassian MCP and checking site access...');
+  setJiraStatus('Complete Atlassian sign-in in the pop-up window. No API token is needed.');
   try {
-    jiraConnection = await connectJira(get('jira-email').value, get('jira-token').value);
-    get('jira-token').value = '';
+    jiraConnection = await connectJira(get('jira-backend').value.trim(), jiraSignin.signal);
     setJiraStatus('Connected to vjyramesh.atlassian.net. No issue has been created.');
   } catch (error) {
     setJiraStatus('Connection failed. Open Jira settings to check the connection.');
     showError(error.message);
   } finally {
     jiraBusy = false;
+    jiraSignin = undefined;
     setBusy();
   }
+  if (jiraConnection) await runJiraOperation(() => jiraWorkspace.connected());
 });
+
+get('jira-signin-cancel').addEventListener('click', () => jiraSignin?.abort());
 
 get('jira-disconnect').addEventListener('click', async () => {
   if (jiraBusy || request) return;
@@ -423,12 +383,14 @@ get('jira-unlock').addEventListener('change', (event) => {
   if (!get('jira-unlock').checked) return;
   // Cancel the toggle so Spectrum resets both the host and its internal checkbox.
   event.preventDefault();
-  jiraAttempted = false;
-  if (jiraConnection) jiraConnection.attempted = false;
-  get('jira-unlock').hidden = true;
-  get('jira-consent').checked = false;
-  get('jira-result').textContent = 'Another creation is allowed. Confirm the draft and destination again.';
-  updateDraft();
+  runJiraOperation(async () => {
+    await jiraConnection.acknowledgeWrite('create');
+    jiraAttempted = false;
+    get('jira-unlock').hidden = true;
+    get('jira-consent').checked = false;
+    get('jira-result').textContent = 'Another creation is allowed. Confirm the draft and destination again.';
+    updateDraft();
+  });
 });
 
 get('jira-create').addEventListener('click', async () => {
@@ -460,6 +422,7 @@ get('jira-create').addEventListener('click', async () => {
     link.rel = 'noopener noreferrer';
     link.textContent = issue.key;
     get('jira-result').replaceChildren('Created ', link, '.');
+    jiraWorkspace.invalidate('A Jira issue was created. Refresh overview and issues to fetch current data.');
   } catch (error) {
     get('jira-result').textContent = jiraConnection.attempted
       ? 'Creation not confirmed. Check Jira before trying again.' : 'No creation request was sent.';
@@ -539,7 +502,10 @@ async function init() {
       .map((field) => field.updateComplete));
     get('loading').hidden = true;
     get('app').inert = false;
-    updateOverview();
+    jiraWorkspace = initJiraWorkspace({
+      getConnection: () => jiraConnection,
+      runOperation: runJiraOperation,
+    });
     setBusy();
     connectToDA();
   } catch {

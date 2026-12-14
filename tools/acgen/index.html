@@ -24,7 +24,7 @@
           <button type="button" data-workspace="verification" aria-controls="verification-view"><span class="nav-number" aria-hidden="true">03</span><span>AC verification<small>Requirements vs. page</small></span></button>
           <button type="button" data-workspace="quality" aria-controls="quality-view"><span class="nav-number" aria-hidden="true">04</span><span>Page quality<small>Lighthouse &amp; SEO</small></span></button>
         </nav>
-        <div class="sidebar-note"><span class="badge">Design preview</span><p>One workspace, from meeting decisions to delivery confidence.</p><small>More tools can be added here as the workflow grows.</small></div>
+        <div class="sidebar-note"><span class="badge">Jira MCP workspace</span><p>Live Jira work, from meeting decisions to delivery.</p><small>Page verification and quality reports remain previews.</small></div>
       </aside>
       <main class="workspace-main">
       <header class="workspace-header">
@@ -45,31 +45,31 @@
       <div id="workspace-messages"><p id="error" class="error" role="alert" hidden></p></div>
 
       <section id="overview-view" class="workspace-view" aria-labelledby="dashboard-scope-title">
-        <div class="preview-notice"><strong>Progress dashboard / design sample</strong><p>All counts and progress below are fictional examples, not live Jira reporting. Change the project/sprint scope in Settings to explore the layout.</p></div>
+        <div class="preview-notice"><strong>Jira progress</strong><p id="dashboard-status" role="status">Connect Jira in Settings and choose a project or sprint. No progress has been loaded.</p></div>
         <div class="section-heading">
-          <div><p id="dashboard-scope-label" class="eyebrow">SPRINT OVERVIEW</p><h2 id="dashboard-scope-title" aria-live="polite">Sprint 24</h2><p class="hint">DEMO / Website redesign / Sample data</p></div>
+          <div><p id="dashboard-scope-label" class="eyebrow">PROJECT OVERVIEW</p><h2 id="dashboard-scope-title" aria-live="polite">Choose a Jira scope</h2><p id="dashboard-context" class="hint">Not configured</p></div>
           <sp-button id="open-create" variant="accent" type="button" aria-haspopup="dialog" aria-controls="create-dialog">Create AC &amp; Jira ticket</sp-button>
         </div>
-        <div class="quality-metrics" aria-label="Sample delivery progress metrics">
-          <article class="panel metric-card"><p>Issue completion</p><strong data-progress-metric="percent">63%</strong><span class="hint">Example / by issue count</span></article>
-          <article class="panel metric-card"><p>Total work items</p><strong data-progress-metric="total">24</strong><span class="hint">Example / stories &amp; tasks</span></article>
-          <article class="panel metric-card"><p>In progress</p><strong data-progress-metric="active">6</strong><span class="hint">Example / active items</span></article>
-          <article class="panel metric-card"><p>Blocked</p><strong data-progress-metric="blocked">2</strong><span class="status-chip attention">Example / needs attention</span></article>
+        <div class="quality-metrics" aria-label="Jira delivery progress metrics">
+          <article class="panel metric-card"><p>Issue completion</p><strong data-progress-metric="percent">--</strong><span class="hint">By issue count</span></article>
+          <article class="panel metric-card"><p>Total work items</p><strong data-progress-metric="total">--</strong><span class="hint">All accessible types in scope</span></article>
+          <article class="panel metric-card"><p>In progress</p><strong data-progress-metric="active">--</strong><span class="hint">In-progress status category</span></article>
+          <article class="panel metric-card"><p>To do</p><strong data-progress-metric="todo">--</strong><span class="hint">To-do status category</span></article>
         </div>
         <div class="dashboard-panels">
           <section class="panel" aria-labelledby="delivery-progress-title">
-            <div class="section-heading"><h3 id="delivery-progress-title">Delivery progress</h3><span class="badge">Sample counts</span></div>
-            <p id="dashboard-progress-summary">15 of 24 work items completed</p>
-            <progress id="dashboard-progress" value="15" max="24" aria-label="Example work item completion" aria-describedby="dashboard-progress-summary"></progress>
-            <dl class="progress-breakdown"><div><dt>Done</dt><dd data-progress-metric="done">15</dd></div><div><dt>In progress</dt><dd data-progress-metric="active">6</dd></div><div><dt>To do</dt><dd data-progress-metric="todo">3</dd></div></dl>
-            <p class="hint">Completion is based on issue count, not story points. Blocked items are included in incomplete work, not added to the total.</p>
+            <div class="section-heading"><h3 id="delivery-progress-title">Delivery progress</h3><sp-button id="dashboard-refresh" variant="secondary" disabled>Refresh overview</sp-button></div>
+            <p id="dashboard-progress-summary">No Jira data loaded.</p>
+            <progress id="dashboard-progress" value="0" max="1" aria-label="Work item completion" aria-describedby="dashboard-progress-summary" hidden></progress>
+            <dl class="progress-breakdown"><div><dt>Done</dt><dd data-progress-metric="done">--</dd></div><div><dt>In progress</dt><dd data-progress-metric="active">--</dd></div><div><dt>To do</dt><dd data-progress-metric="todo">--</dd></div></dl>
+            <p class="hint">Counts use Jira's Done, In Progress, and To Do status categories, not story points. All pages are fetched before displaying totals (maximum 10,000 issues). Only issues your account can access are counted. There is no universal Jira blocked field, so no blocked count is inferred.</p>
             <div class="actions"><sp-button variant="secondary" data-workspace="work-items">View work items</sp-button><sp-button id="configure-overview" variant="secondary" type="button">Configure overview</sp-button></div>
           </section>
           <section class="panel" aria-labelledby="delivery-attention-title">
             <p class="eyebrow">NEXT ACTIONS</p><h3 id="delivery-attention-title">Keep delivery moving</h3>
             <ul class="dashboard-attention">
-              <li><strong id="dashboard-blockers">2 blocked work items</strong><p>Example: review dependencies with the team before the next handoff.</p></li>
-              <li><strong>Acceptance criteria verification</strong><p>No live verification has run. Open a sample ticket to explore the review flow.</p></li>
+              <li><strong>Keep data current</strong><p>Use Refresh to fetch changes from Jira. Updates are not pushed automatically; progress is not a transactional snapshot.</p></li>
+              <li><strong>Acceptance criteria verification</strong><p>No live verification has run. Open a Jira ticket to explore the verification preview.</p></li>
               <li><strong>Page quality checks</strong><p>No live audit has run. Preview Lighthouse and SEO recommendations in Page quality.</p></li>
             </ul>
           </section>
@@ -162,28 +162,46 @@
       </dialog>
 
       <section id="work-items-view" class="workspace-view" aria-labelledby="work-items-title" hidden>
-        <div class="preview-notice"><strong>Interactive design preview</strong><p>These are fictional sample tickets, not Jira data. Select a ticket to view its details and open the verification preview. Search and sync will be connected in a later phase.</p></div>
+        <div class="preview-notice"><strong>Live Jira work items</strong><p>Uses the project/sprint selected in Settings. Search is applied only within that scope. Refresh manually to fetch ticket changes.</p></div>
         <div id="issue-list-view">
-        <div class="section-heading"><h2 id="work-items-title">Your team's work</h2><sp-button variant="secondary" disabled>Sync from Jira</sp-button></div>
+        <div class="section-heading"><h2 id="work-items-title">Your team's work</h2><sp-button id="issues-refresh" variant="secondary" disabled>Refresh issues</sp-button></div>
         <div class="filter-bar">
-          <div><sp-field-label for="issue-search">Search work items</sp-field-label><sp-textfield id="issue-search" placeholder="Search by key, title, or assignee" label="Search work items (preview)" disabled></sp-textfield></div>
-          <div><label for="issue-filter">Issue type</label><select id="issue-filter" disabled><option>All stories &amp; tasks</option></select></div>
+          <div><sp-field-label for="issue-search">Search work items</sp-field-label><sp-textfield id="issue-search" placeholder="Issue key or text phrase" label="Search work items" disabled></sp-textfield></div>
+          <div><label for="issue-filter">Issue type</label><select id="issue-filter" disabled><option value="">All issue types</option></select></div>
         </div>
-          <section class="panel issue-list" aria-label="Sample Jira tickets">
-            <div class="list-heading"><strong>Sample work items</strong><span class="badge">3 examples</span></div>
-            <button type="button" class="issue-row" data-sample-issue="hero" aria-controls="issue-dialog" aria-haspopup="dialog" aria-pressed="false"><span class="issue-meta">DEMO-101 <span class="status-chip">In progress</span></span><strong>Build the product hero</strong><span>Story / Website / Unassigned</span></button>
-            <button type="button" class="issue-row" data-sample-issue="navigation" aria-controls="issue-dialog" aria-haspopup="dialog" aria-pressed="false"><span class="issue-meta">DEMO-102 <span class="status-chip">To do</span></span><strong>Improve mobile navigation</strong><span>Task / Website / Unassigned</span></button>
-            <button type="button" class="issue-row" data-sample-issue="seo" aria-controls="issue-dialog" aria-haspopup="dialog" aria-pressed="false"><span class="issue-meta">DEMO-103 <span class="status-chip">In review</span></span><strong>Complete page metadata</strong><span>Task / Website / Unassigned</span></button>
-            <p class="hint list-footnote">Sample data only / No live sync</p>
+          <div class="actions"><sp-button id="issues-search" variant="primary" disabled>Search</sp-button></div>
+          <p id="issues-status" role="status">Connect Jira and configure a scope to load issues.</p>
+          <section class="panel issue-list" aria-label="Jira tickets">
+            <div id="issue-results"></div>
           </section>
+          <div class="actions"><sp-button id="issues-previous" variant="secondary" disabled>Previous page</sp-button><sp-button id="issues-next" variant="secondary" disabled>Next page</sp-button></div>
         </div>
         <dialog id="issue-dialog" class="workspace-dialog issue-dialog" aria-labelledby="issue-detail-title">
           <article id="issue-detail" class="panel issue-detail" aria-labelledby="issue-detail-title">
-            <div class="section-heading"><span id="detail-key" class="eyebrow">DEMO-101 / STORY</span><span class="badge">Sample ticket</span><sp-button id="issue-close" variant="secondary" type="button" label="Close ticket details">Close</sp-button></div>
-            <h3 id="issue-detail-title" tabindex="-1">Build the product hero</h3>
-            <dl class="issue-properties"><div><dt>Status</dt><dd id="detail-status">In progress</dd></div><div><dt>Assignee</dt><dd>Unassigned</dd></div><div><dt>Source</dt><dd>Design sample</dd></div><div><dt>Last synced</dt><dd>Not connected</dd></div></dl>
-            <h4>Description</h4><p id="detail-description">Create a responsive product hero with a clear title, image, and primary call to action.</p>
-            <h4>Acceptance criteria</h4><ul id="detail-criteria"><li>The title and primary action are visible.</li><li>The primary action opens the agreed destination.</li><li>The layout fits mobile, tablet, and desktop.</li><li>The image has meaningful alternative text.</li></ul>
+            <div class="section-heading"><a id="detail-key" class="eyebrow" target="_blank" rel="noopener noreferrer"></a><sp-button id="issue-close" variant="secondary" type="button" label="Close ticket details">Close</sp-button></div>
+            <h3 id="issue-detail-title" tabindex="-1">Ticket details</h3>
+            <div id="issue-messages"></div>
+            <dl class="issue-properties"><div><dt>Status</dt><dd id="detail-status"></dd></div><div><dt>Assignee</dt><dd id="detail-assignee"></dd></div><div><dt>Issue type</dt><dd id="detail-type"></dd></div><div><dt>Updated in Jira</dt><dd id="detail-updated"></dd></div></dl>
+            <h4>Description / acceptance criteria</h4><p id="detail-description" class="jira-text"></p>
+            <p class="hint">Acceptance criteria in the description appear here. Dedicated custom AC fields are not mapped. Rich content is displayed as plain text.</p>
+            <div class="actions"><sp-button id="issue-refresh" variant="secondary">Refresh ticket</sp-button></div>
+            <p id="issue-operation-status" role="status"></p>
+            <p id="issue-write-warning" class="warning" hidden>The previous write is unconfirmed. Follow the ticket link and check Jira before allowing another write.</p>
+            <sp-checkbox id="issue-unlock" hidden>I checked Jira and want to allow another write.</sp-checkbox>
+            <details id="issue-edit">
+              <summary>Edit ticket</summary>
+              <sp-field-label for="issue-summary-edit">Summary</sp-field-label><sp-textfield id="issue-summary-edit" label="Ticket summary" maxlength="255"></sp-textfield>
+              <sp-checkbox id="issue-description-replace">Replace the description as plain text</sp-checkbox>
+              <p class="hint">Only enable this to replace the entire description, including its acceptance criteria. Rich formatting, tables, mentions, and other structured content will be lost. Other fields are not changed.</p>
+              <sp-field-label for="issue-description-edit">Replacement description</sp-field-label><sp-textfield id="issue-description-edit" label="Replacement description" multiline rows="8" disabled></sp-textfield>
+              <div class="actions"><sp-button id="issue-save" variant="primary" disabled>Save ticket changes</sp-button></div>
+            </details>
+            <label for="issue-transition">Available status transitions</label><select id="issue-transition" disabled><option value="">Load a ticket first</option></select>
+            <p id="issue-transition-status" class="hint"></p>
+            <div class="actions"><sp-button id="issue-transition-save" variant="secondary" disabled>Change status</sp-button></div>
+            <h4>Comments</h4><p id="issue-comments-status" class="hint"></p><div id="issue-comments"></div><sp-button id="issue-comments-next" variant="secondary" disabled>More comments</sp-button>
+            <sp-field-label for="issue-comment">New comment</sp-field-label><sp-textfield id="issue-comment" label="New Jira comment" multiline rows="4" maxlength="32000"></sp-textfield>
+            <div class="actions"><sp-button id="issue-comment-save" variant="secondary" disabled>Add comment</sp-button></div>
             <div class="actions"><sp-button variant="accent" data-workspace="verification">Verify acceptance criteria</sp-button></div>
             <p class="hint">Opens the verification design preview. No checks are run and nothing is written to Jira.</p>
           </article>
@@ -192,9 +210,9 @@
 
       <section id="verification-view" class="workspace-view" aria-labelledby="verification-title" hidden>
         <div class="preview-notice"><strong>Verification report / design sample</strong><p>No page has been inspected. The score and findings below illustrate the report layout, not actual test results.</p></div>
-        <div class="section-heading"><h2 id="verification-title">Check the page against the ticket</h2><sp-button variant="secondary" data-workspace="work-items">Choose sample ticket</sp-button></div>
+        <div class="section-heading"><h2 id="verification-title">Check the page against the ticket</h2><sp-button variant="secondary" data-workspace="work-items">Choose Jira ticket</sp-button></div>
         <div class="panel">
-          <div class="verification-context"><div><p class="eyebrow">SELECTED SAMPLE TICKET</p><strong data-selected-ticket>No ticket selected. Choose a sample ticket from Jira work items.</strong></div><span class="badge">Not synced</span></div>
+          <div class="verification-context"><div><p class="eyebrow">SELECTED JIRA TICKET</p><strong data-selected-ticket>No ticket selected. Choose a ticket from Jira work items.</strong></div><span class="badge">Verification not run</span></div>
           <sp-field-label for="verification-page">Page to verify</sp-field-label><sp-textfield id="verification-page" label="Page to verify (preview)" placeholder="Select a DA page or enter its published URL" disabled></sp-textfield>
           <div class="actions"><sp-button variant="accent" disabled>Verify acceptance criteria</sp-button><span class="hint">Page selection and verification are not connected yet.</span></div>
         </div>
@@ -211,7 +229,7 @@
               <li><span class="finding-state">Pass / example</span><strong>Responsive behavior matches</strong><p>The sample layout fits the three target viewports.</p></li>
               <li class="finding-attention"><span class="finding-state">Needs work / example</span><strong>Accessibility detail is missing</strong><p>Example recommendation: add descriptive alternative text to the hero image.</p></li>
             </ol>
-            <p class="hint">This fixed example report is independent of the selected sample ticket. No automated or manual checks have run.</p>
+            <p class="hint">This fixed example report is independent of the selected Jira ticket. No automated or manual checks have run. These example findings cannot be posted to Jira.</p>
             <sp-button variant="secondary" disabled>Add findings to Jira</sp-button>
           </section>
         </div>
@@ -251,28 +269,30 @@
         <p>Configure your overview and Jira connection, then return to your workspace. Switching views keeps your connection and draft in this page's memory.</p>
         <section class="dashboard-settings" aria-labelledby="dashboard-settings-title">
           <h3 id="dashboard-settings-title">Overview scope</h3>
-          <p class="hint">Design preview: changes apply immediately to sample data only and are kept in page memory. Live project and sprint discovery are not connected.</p>
-          <label for="dashboard-project">Jira project</label><select id="dashboard-project"><option value="DEMO">DEMO / Website redesign (sample)</option></select>
-          <label for="dashboard-scope">Show progress for</label><select id="dashboard-scope"><option value="sprint">Sprint</option><option value="project">Entire project</option></select>
-          <div id="dashboard-sprint-field"><label for="dashboard-sprint">Sprint</label><select id="dashboard-sprint"><option value="sprint-24">Sprint 24 (sample)</option><option value="sprint-25">Sprint 25 (sample)</option></select></div>
+          <p class="hint">Connect Jira below, choose a scope, then apply. Configuration and ticket data stay only in this page's memory.</p>
+          <p id="jira-capabilities" class="hint" role="status">Not connected.</p>
+          <label for="dashboard-project">Jira project</label><select id="dashboard-project" disabled><option value="">Connect Jira first</option></select>
+          <label for="dashboard-scope">Show progress for</label><select id="dashboard-scope" disabled><option value="project">Entire project</option><option value="sprint">Sprint</option></select>
+          <div id="dashboard-sprint-field" hidden><label for="dashboard-board">Board</label><select id="dashboard-board" disabled><option value="">Choose a project first</option></select><label for="dashboard-sprint">Sprint</label><select id="dashboard-sprint" disabled><option value="">Choose a board first</option></select></div>
+          <div class="actions"><sp-button id="dashboard-apply" variant="primary" disabled>Apply scope &amp; load Jira data</sp-button><sp-button id="jira-projects-refresh" variant="secondary" disabled>Reload projects</sp-button></div>
         </section>
         <sp-divider size="s"></sp-divider>
         <details class="settings" open>
-          <summary>Atlassian MCP connection <span>Development only</span></summary>
+          <summary>Jira connection <span>Atlassian sign-in</span></summary>
           <p class="hint">Official server: <code>https://mcp.atlassian.com/v2/mcp</code></p>
-          <sp-field-label for="jira-email">Atlassian email</sp-field-label>
-          <sp-textfield id="jira-email" type="email" autocomplete="off" label="Atlassian email" required></sp-textfield>
-          <sp-field-label for="jira-token">Scoped MCP API token</sp-field-label>
-          <sp-textfield id="jira-token" type="password" autocomplete="off" label="Scoped MCP API token" required></sp-textfield>
-          <p class="hint">Held only in page memory. Your admin must enable MCP token authentication. <a href="https://support.atlassian.com/atlassian-ai-gateway/docs/configure-authentication-via-api-token/" target="_blank" rel="noopener noreferrer">Create a scoped MCP token</a>. Never use your account password.</p>
+          <sp-field-label for="jira-backend">Jira Cloudflare Worker URL</sp-field-label>
+          <sp-textfield id="jira-backend" type="url" autocomplete="off" label="Jira Cloudflare Worker URL" value="https://acgen-jira.vjyramesh.workers.dev" placeholder="https://your-worker.workers.dev" required></sp-textfield>
+          <p class="hint">Enter your deployed Worker origin, not your Jira site URL or the Atlassian MCP endpoint. No local server is required.</p>
+          <p class="hint">Click Connect Jira and authorize access in Atlassian. No email, password, or API token is entered here. OAuth credentials stay encrypted in Cloudflare Durable Object storage. Allow pop-ups for sign-in.</p>
           <div class="actions">
-            <sp-button id="jira-connect" variant="primary" type="button">Connect and test Jira</sp-button>
-            <sp-button id="jira-disconnect" variant="secondary" type="button" disabled>Disconnect and clear Jira credentials</sp-button>
+            <sp-button id="jira-connect" variant="primary" type="button">Connect Jira</sp-button>
+            <sp-button id="jira-signin-cancel" variant="secondary" type="button" hidden>Cancel sign-in</sp-button>
+            <sp-button id="jira-disconnect" variant="secondary" type="button" disabled>Disconnect Jira</sp-button>
           </div>
           <p id="jira-status" role="status">Not connected.</p>
         </details>
       </section>
-      <footer>Development prototype. Keys and drafts stay only in this page's memory. Clear all disconnects Jira too. Use OAuth and approved credential handling before production.</footer>
+      <footer>Development prototype. Gemini keys and drafts stay in page memory. Jira OAuth credentials stay encrypted in Cloudflare. Clear all disconnects Jira too.</footer>
       </main>
     </div>
     </sp-theme>

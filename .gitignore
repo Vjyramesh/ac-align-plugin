@@ -2,7 +2,12 @@
 coverage/*
 logs/*
 node_modules/*
-
+worker/node_modules/
+worker/.dev.vars*
+worker/.wrangler/
+worker/.worker-build/
+companion/.env
+companion/node_modules/
 helix-importer-ui
 .DS_Store
 *.bak

@@ -1,14 +1,12 @@
+/* eslint max-classes-per-file: ["error", 2] -- Jira adapter and authenticated Worker client. */
 export const JIRA_SITE = 'https://vjyramesh.atlassian.net';
-export const MCP_ENDPOINT = 'https://mcp.atlassian.com/v2/mcp?tools=all';
-const SDK_BASE = 'https://esm.sh/@modelcontextprotocol/sdk@1.25.2/client/';
-const SDK_QUERY = '?bundle&deps=zod@3.25.76';
 
 function toolData(result) {
   if (!result || typeof result !== 'object') {
     throw new Error('Jira returned an invalid tool response. Check Jira before attempting another creation.');
   }
   if (result.isError) {
-    throw new Error('Jira rejected the operation. Check MCP scopes, project permissions, and required fields.');
+    throw new Error('Jira rejected the operation. Check app authorization, project permissions, and required fields.');
   }
   if (result.structuredContent) return result.structuredContent;
   const text = result.content?.filter((part) => part.type === 'text')
@@ -21,12 +19,13 @@ function toolData(result) {
 }
 
 export function jiraErrorMessage(error) {
+  if (error.backend) return error.message;
   if (error.code === 401 || error.code === 403 || error.name === 'UnauthorizedError') {
-    return 'Jira authentication failed. Check your email, scoped MCP token, and admin token-authentication setting.';
+    return 'Jira authentication failed. Connect Jira again and check your Atlassian app permissions.';
   }
   if (error.code === 429) return 'Atlassian rate limit reached. Wait before connecting again.';
   // SDK/network errors can contain request details; never display them with credentials.
-  return 'Jira MCP could not complete the request. Check the connection, MCP token scopes, and site permissions.';
+  return 'Jira MCP could not complete the request. Check the Cloudflare Worker, app authorization, and site permissions.';
 }
 
 function asDocument(text) {
@@ -38,6 +37,70 @@ function asDocument(text) {
       content: line ? [{ type: 'text', text: line }] : [],
     })),
   };
+}
+
+const ISSUE_KEY = /^[A-Z][A-Z0-9_]*-\d+$/;
+
+export function documentText(value) {
+  if (typeof value === 'string') return value;
+  if (value == null) return '';
+  if (typeof value !== 'object') throw new Error('Jira returned unsupported rich text.');
+  if (value.type === 'text') return value.text || '';
+  if (value.type === 'hardBreak') return '\n';
+  if (value.type === 'mention') return value.attrs?.text || '[mention]';
+  const text = (value.content || []).map(documentText).join('');
+  return ['paragraph', 'heading', 'listItem', 'codeBlock', 'tableRow'].includes(value.type)
+    ? `${text}\n` : text;
+}
+
+export function normalizeIssue(data) {
+  const issue = data?.issue || data;
+  const fields = issue?.fields;
+  if (!ISSUE_KEY.test(issue?.key) || !fields || typeof fields.summary !== 'string') {
+    throw new Error('Jira returned an unsupported issue response.');
+  }
+  return {
+    key: issue.key,
+    summary: fields.summary,
+    description: documentText(fields.description).trimEnd(),
+    status: fields.status?.name || 'Unknown',
+    category: fields.status?.statusCategory?.key,
+    type: fields.issuetype?.name || 'Unknown',
+    assignee: fields.assignee?.displayName || 'Unassigned',
+    updated: fields.updated,
+    url: `${JIRA_SITE}/browse/${issue.key}`,
+  };
+}
+
+export function scopeJql({
+  projectKey, sprintId, search = '', issueType = '',
+}) {
+  if (!/^[A-Z][A-Z0-9_]*$/.test(projectKey)) throw new Error('Choose a valid Jira project first.');
+  let jql = `project = "${projectKey}"`;
+  if (sprintId) {
+    if (!/^\d+$/.test(String(sprintId))) throw new Error('Choose a valid sprint.');
+    jql += ` AND sprint = ${sprintId}`;
+  }
+  if (issueType) jql += ` AND issuetype = ${JSON.stringify(issueType)}`;
+  if (search.trim()) {
+    const query = search.trim();
+    jql += ISSUE_KEY.test(query.toUpperCase())
+      ? ` AND key = "${query.toUpperCase()}"`
+      : ` AND text ~ ${JSON.stringify(`"${query.replace(/["\\]/g, '\\$&')}"`)}`;
+  }
+  return `${jql} ORDER BY key ASC`;
+}
+
+export function summarizeIssues(issues) {
+  const counts = {
+    total: issues.length, done: 0, active: 0, todo: 0,
+  };
+  issues.forEach((issue) => {
+    const field = { done: 'done', indeterminate: 'active', new: 'todo' }[issue.category];
+    if (!field) throw new Error('Jira did not return status categories. Progress cannot be calculated reliably.');
+    counts[field] += 1;
+  });
+  return { ...counts, percent: counts.total ? Math.round((counts.done / counts.total) * 100) : 0 };
 }
 
 export function issueArguments(schema, {
@@ -80,6 +143,8 @@ export class JiraConnection {
     this.cloudId = undefined;
     this.createTool = undefined;
     this.attempted = false;
+    this.tools = new Map();
+    this.writeLocks = new Set();
   }
 
   async inspect() {
@@ -100,8 +165,10 @@ export class JiraConnection {
       seen.add(cursor);
     } while (cursor);
     this.createTool = tools.find((tool) => tool.name === 'createJiraIssue');
-    if (!tools.some((tool) => tool.name === 'getAccessibleAtlassianResources') || !this.createTool) {
-      throw new Error('Your token must expose getAccessibleAtlassianResources and createJiraIssue. Check its MCP read/write scopes.');
+    this.tools = new Map(tools.map((tool) => [tool.name, tool]));
+    if (!this.hasTool('getAccessibleAtlassianResources')
+      || !['createJiraIssue', 'getJiraIssue', 'searchJiraIssuesUsingJql'].some((name) => this.hasTool(name))) {
+      throw new Error('Your connection must expose getAccessibleAtlassianResources and Jira read or write tools. Check app authorization.');
     }
     let result;
     try {
@@ -114,9 +181,238 @@ export class JiraConnection {
     if (!Array.isArray(sites)) throw new Error('Jira returned an invalid site list.');
     const site = sites.find((resource) => resource?.url?.replace(/\/$/, '') === JIRA_SITE);
     if (!site || typeof site.id !== 'string' || !site.id) {
-      throw new Error('This token cannot access https://vjyramesh.atlassian.net. Connect with an authorized account.');
+      throw new Error('This account cannot access https://vjyramesh.atlassian.net. Connect with an authorized account.');
     }
     this.cloudId = site.id;
+  }
+
+  hasTool(...names) {
+    return names.some((name) => this.tools.has(name));
+  }
+
+  tool(...names) {
+    if (!this.cloudId) throw new Error('Connect and test Jira MCP first.');
+    const tool = names.map((name) => this.tools.get(name)).find(Boolean);
+    if (!tool) throw new Error(`Jira MCP does not expose ${names[0]}. Check app authorization and admin permissions.`);
+    return tool;
+  }
+
+  parameter(tool, names, value) {
+    const properties = this.tools.get(tool.name)?.inputSchema?.properties || {};
+    const name = names.find((candidate) => properties[candidate]);
+    if (!name) throw new Error(`The ${tool.name} schema is not supported (${names[0]} is missing).`);
+    const schema = properties[name];
+    return { [name]: schema.type === 'integer' || schema.type === 'number' ? Number(value) : value };
+  }
+
+  async invoke(tool, values, writeKey) {
+    const properties = tool.inputSchema?.properties || {};
+    if (!properties.cloudId) throw new Error(`The ${tool.name} schema does not support a site-specific cloudId.`);
+    const args = { cloudId: this.cloudId, ...values };
+    const missing = (tool.inputSchema.required || []).filter((name) => !(name in args));
+    if (missing.length) {
+      throw new Error(`The ${tool.name} tool requires unsupported fields: ${missing.join(', ')}.`);
+    }
+    if (writeKey) {
+      if (this.writeLocks.has(writeKey)) throw new Error('A previous write needs review in Jira before another write is allowed.');
+      this.writeLocks.add(writeKey);
+    }
+    let result;
+    try {
+      result = await this.client.callTool(
+        { name: tool.name, arguments: args },
+        undefined,
+        { timeout: 60000 },
+      );
+    } catch (error) {
+      const warning = writeKey ? ' The write outcome is uncertain; check Jira before retrying.' : '';
+      throw new Error(`${jiraErrorMessage(error)}${warning}`);
+    }
+    const data = toolData(result);
+    if (data?.error || data?.success === false) throw new Error('Jira rejected the operation. Check permissions and required fields.');
+    if (writeKey) this.writeLocks.delete(writeKey);
+    return data;
+  }
+
+  async readPage(tool, values, collection, page = {}) {
+    const properties = tool.inputSchema?.properties || {};
+    const args = { ...values };
+    if (properties.maxResults) args.maxResults = 50;
+    if (properties.startAt) args.startAt = page.startAt || 0;
+    if (page.token) {
+      Object.assign(args, this.parameter(tool, ['nextPageToken', 'cursor'], page.token));
+    }
+    const data = await this.invoke(tool, args);
+    const items = Array.isArray(data) ? data : data?.[collection] || data?.values;
+    if (!Array.isArray(items)) throw new Error(`Jira returned an unsupported ${collection} list.`);
+    const startAt = page.startAt || 0;
+    const nextToken = data.nextPageToken || data.nextCursor;
+    let next;
+    if (Number.isInteger(data.startAt) && properties.startAt && data.startAt !== startAt) {
+      throw new Error('Jira returned the wrong page offset. Refresh instead of using incomplete results.');
+    }
+    if (nextToken) next = { token: nextToken, startAt: startAt + items.length };
+    else if (data.isLast === false || data.isLastPage === false
+      || (Number.isInteger(data.total) && startAt + items.length < data.total)) {
+      if (!properties.startAt || !items.length) throw new Error('Jira pagination could not advance. No complete result can be shown.');
+      next = { startAt: startAt + items.length };
+    } else if (data.isLast !== true && data.isLastPage !== true && !Number.isInteger(data.total)
+      && (items.length >= (data.maxResults || 50)
+        || ['startAt', 'maxResults', 'nextPageToken', 'cursor'].some((name) => properties[name]))) {
+      throw new Error('Jira omitted pagination metadata. Refusing to show a potentially incomplete result.');
+    }
+    return { items, next };
+  }
+
+  async collect(tool, values, collection) {
+    const items = [];
+    const cursors = new Set();
+    let page;
+    do {
+      // eslint-disable-next-line no-await-in-loop -- Jira pages depend on the previous cursor.
+      const result = await this.readPage(tool, values, collection, page);
+      items.push(...result.items);
+      page = result.next;
+      const cursor = page?.token || JSON.stringify(page);
+      if (page && (cursors.has(cursor) || items.length >= 10000)) {
+        throw new Error('Jira results exceed safe paging limits or repeat a cursor. Narrow the scope; no partial totals are shown.');
+      }
+      cursors.add(cursor);
+    } while (page);
+    return items;
+  }
+
+  async projects() {
+    return this.collect(this.tool('listJiraProjects', 'getVisibleJiraProjects'), {}, 'projects');
+  }
+
+  async boards(projectKey) {
+    const tool = this.tool('listJiraBoards');
+    const args = {};
+    if (tool.inputSchema?.properties?.projectKeyOrId) args.projectKeyOrId = projectKey;
+    return this.collect(tool, args, 'boards');
+  }
+
+  async sprints(boardId) {
+    const tool = this.tool('listJiraBoardSprints');
+    return this.collect(tool, this.parameter(tool, ['boardId'], boardId), 'sprints');
+  }
+
+  async issueTypes(projectKey) {
+    const tool = this.tool('listJiraProjectIssueTypesMetadata');
+    return this.collect(tool, this.parameter(tool, ['projectIdOrKey', 'projectKey'], projectKey), 'issueTypes');
+  }
+
+  async search(scope, page) {
+    const tool = this.tool('searchJiraIssuesUsingJql');
+    const args = this.parameter(tool, ['jql'], scopeJql(scope));
+    if (tool.inputSchema?.properties?.fields) {
+      const fields = ['summary', 'status', 'issuetype', 'assignee', 'updated', 'description'];
+      args.fields = tool.inputSchema.properties.fields.type === 'string' ? fields.join(',') : fields;
+    }
+    const result = await this.readPage(tool, args, 'issues', page);
+    return { ...result, items: result.items.map(normalizeIssue) };
+  }
+
+  async progress(scope) {
+    const items = [];
+    const seen = new Set();
+    const cursors = new Set();
+    let page;
+    do {
+      // eslint-disable-next-line no-await-in-loop -- Complete scope counts require every page.
+      const result = await this.search(scope, page);
+      result.items.forEach((item) => {
+        if (seen.has(item.key)) throw new Error('Jira changed during pagination. Refresh the overview; no partial totals are shown.');
+        seen.add(item.key);
+        items.push(item);
+      });
+      page = result.next;
+      const cursor = page?.token || JSON.stringify(page);
+      if (page && (cursors.has(cursor) || items.length >= 10000)) {
+        throw new Error('Progress exceeds paging limits. Narrow the scope; no partial totals are shown.');
+      }
+      cursors.add(cursor);
+    } while (page);
+    return summarizeIssues(items);
+  }
+
+  async getIssue(key) {
+    if (!ISSUE_KEY.test(key)) throw new Error('Choose a valid Jira issue key.');
+    const tool = this.tool('getJiraIssue');
+    const data = await this.invoke(tool, this.parameter(tool, ['issueIdOrKey', 'issueKey', 'issueId'], key));
+    const issue = normalizeIssue(data);
+    if (issue.key !== key) throw new Error('Jira returned a different ticket than requested.');
+    return issue;
+  }
+
+  async transitions(key) {
+    const tool = this.tool('listJiraIssueTransitions', 'getTransitionsForJiraIssue');
+    const data = await this.invoke(tool, this.parameter(tool, ['issueIdOrKey', 'issueKey', 'issueId'], key));
+    const transitions = Array.isArray(data) ? data : data?.transitions;
+    if (!Array.isArray(transitions)) throw new Error('Jira returned unsupported transitions.');
+    return transitions;
+  }
+
+  async comments(key, page) {
+    const tool = this.tool('listJiraIssueComments');
+    return this.readPage(tool, this.parameter(tool, ['issueIdOrKey', 'issueKey', 'issueId'], key), 'comments', page);
+  }
+
+  async checkCurrent(original) {
+    if (this.writeLocks.has(original.key)) throw new Error('Check the previous write in Jira and acknowledge it before another write.');
+    const current = await this.getIssue(original.key);
+    if (!original.updated || current.updated !== original.updated) {
+      throw new Error('This ticket changed in Jira or has no version timestamp. Refresh its details before saving.');
+    }
+  }
+
+  async editIssue(original, changes) {
+    const tool = this.tool('editJiraIssue');
+    const fields = {};
+    if (typeof changes.summary === 'string' && changes.summary !== original.summary) {
+      if (!changes.summary.trim() || changes.summary.length > 255) throw new Error('Enter a summary of 1 to 255 characters.');
+      fields.summary = changes.summary.trim();
+    }
+    if (typeof changes.description === 'string' && changes.description !== original.description) {
+      if (changes.description.length > 32000) throw new Error('Description exceeds 32,000 characters.');
+      fields.description = asDocument(changes.description);
+    }
+    if (!Object.keys(fields).length) throw new Error('There are no ticket changes to save.');
+    const args = this.parameter(tool, ['issueIdOrKey', 'issueKey', 'issueId'], original.key);
+    Object.assign(args, this.parameter(tool, ['fields'], fields));
+    await this.checkCurrent(original);
+    await this.invoke(tool, args, original.key);
+  }
+
+  async transitionIssue(original, transitionId) {
+    const tool = this.tool('transitionJiraIssue');
+    const transitions = await this.transitions(original.key);
+    if (!transitions.some((transition) => String(transition.id) === transitionId)) {
+      throw new Error('That transition is no longer available. Refresh the ticket.');
+    }
+    const args = this.parameter(tool, ['issueIdOrKey', 'issueKey', 'issueId'], original.key);
+    if (tool.inputSchema?.properties?.transitionId) args.transitionId = transitionId;
+    else Object.assign(args, this.parameter(tool, ['transition'], { id: transitionId }));
+    await this.checkCurrent(original);
+    await this.invoke(tool, args, original.key);
+  }
+
+  async addComment(original, text) {
+    if (!text.trim() || text.length > 32000) throw new Error('Enter a comment of 1 to 32,000 characters.');
+    const tool = this.tool('addOrEditJiraIssueComment', 'addCommentToJiraIssue');
+    const args = this.parameter(tool, ['issueIdOrKey', 'issueKey', 'issueId'], original.key);
+    const field = ['body', 'commentBody', 'comment'].find((name) => tool.inputSchema?.properties?.[name]);
+    if (!field) throw new Error('The Jira comment schema is not supported.');
+    args[field] = tool.inputSchema.properties[field].type === 'object' ? asDocument(text) : text;
+    await this.checkCurrent(original);
+    await this.invoke(tool, args, original.key);
+  }
+
+  async acknowledgeWrite(key) {
+    if (this.client.acknowledgeWrite) await this.client.acknowledgeWrite(key);
+    this.writeLocks.delete(key);
+    if (key === 'create') this.attempted = false;
   }
 
   async createIssue(input) {
@@ -145,35 +441,162 @@ export class JiraConnection {
   async close() {
     this.cloudId = undefined;
     this.createTool = undefined;
+    this.tools.clear();
+    this.writeLocks.clear();
     await this.client.close();
   }
 }
 
-export async function connectJira(email, token) {
-  if (!/^[^\s@:]+@[^\s@]+$/.test(email.trim()) || !token.trim()) {
-    throw new Error('Enter your Atlassian email and a scoped MCP API token.');
-  }
-  let client;
+export function backendOrigin(value) {
+  let url;
   try {
-    /* eslint-disable import/no-unresolved -- Browser ESM packages; no local build. */
-    const [{ Client }, { StreamableHTTPClientTransport }] = await Promise.all([
-      import(`${SDK_BASE}index.js${SDK_QUERY}`),
-      import(`${SDK_BASE}streamableHttp.js${SDK_QUERY}`),
-    ]);
-    /* eslint-enable import/no-unresolved */
-    const credentials = new TextEncoder().encode(`${email.trim()}:${token.trim()}`);
-    const authorization = `Basic ${btoa(Array.from(credentials, (byte) => String.fromCharCode(byte)).join(''))}`;
-    const transport = new StreamableHTTPClientTransport(new URL(MCP_ENDPOINT), {
-      requestInit: { headers: { Authorization: authorization }, credentials: 'omit', redirect: 'error' },
-      reconnectionOptions: { maxRetries: 0 },
-    });
-    client = new Client({ name: 'da-acgen', version: '1.0.0' }, { capabilities: {} });
-    await client.connect(transport, { timeout: 30000 });
-  } catch (error) {
-    if (client) await client.close();
-    throw new Error(jiraErrorMessage(error));
+    url = new URL(value);
+  } catch {
+    throw new Error('Enter the Cloudflare Worker HTTPS origin, or an HTTP loopback origin for Wrangler development.');
   }
-  const connection = new JiraConnection(client);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && local))
+    || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
+    throw new Error('Use an HTTPS backend origin, or HTTP loopback for development, without a path or credentials.');
+  }
+  return url.origin;
+}
+
+export class JiraBridgeClient {
+  constructor(origin, session) {
+    this.origin = backendOrigin(origin);
+    this.session = session;
+  }
+
+  async request(path, method, body) {
+    let response;
+    try {
+      response = await fetch(`${this.origin}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${this.session}`,
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        credentials: 'omit',
+        redirect: 'error',
+        signal: AbortSignal.timeout(95000),
+      });
+    } catch {
+      throw new Error('The Jira Cloudflare Worker is unreachable. Check its URL, deployment, and allowed plugin origins.');
+    }
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error('The Jira Worker returned an invalid response.');
+    }
+    if (!response.ok) {
+      const error = new Error(typeof data.error === 'string' ? data.error : 'The Jira backend rejected the request.');
+      error.backend = true;
+      error.code = response.status;
+      throw error;
+    }
+    return data;
+  }
+
+  async listTools(params = {}) {
+    return this.request('/rpc', 'POST', { method: 'tools/list', params });
+  }
+
+  async callTool(params) {
+    return this.request('/rpc', 'POST', { method: 'tools/call', params });
+  }
+
+  async acknowledgeWrite(key) {
+    await this.request('/acknowledge', 'POST', { key });
+  }
+
+  async close() {
+    try {
+      await this.request('/session', 'DELETE');
+    } finally {
+      this.session = '';
+    }
+  }
+}
+
+export async function connectJira(backend, signal) {
+  const origin = backendOrigin(backend);
+  const hex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const state = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const verifier = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const popup = window.open('about:blank', '_blank', 'popup,width=600,height=760');
+  if (!popup) throw new Error('Allow pop-ups to sign in to Atlassian.');
+  popup.opener = null;
+  let challenge;
+  try {
+    challenge = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  } catch {
+    popup.close();
+    throw new Error('This browser could not prepare secure Jira sign-in. Use an HTTPS or localhost plugin URL.');
+  }
+  const session = await new Promise((resolve, reject) => {
+    let timeout;
+    let interval;
+    let polling = false;
+    let finished = false;
+    let cancel;
+    const finish = (error, value) => {
+      if (finished) return;
+      finished = true;
+      signal?.removeEventListener('abort', cancel);
+      clearTimeout(timeout);
+      clearInterval(interval);
+      popup.close();
+      if (error) reject(error);
+      else resolve(value);
+    };
+    const poll = async () => {
+      if (polling || finished) return;
+      polling = true;
+      try {
+        const response = await fetch(`${origin}/result`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ state, verifier }),
+          credentials: 'omit',
+          redirect: 'error',
+          signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(10000)]),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error('Jira sign-in could not be checked. Verify the backend configuration and allowed plugin origins.');
+        if (data.status === 'connected') {
+          if (!/^[a-f0-9]{64}$/.test(data.session)) throw new Error('Jira sign-in returned an invalid session.');
+          finish(undefined, data.session);
+        } else if (data.status !== 'pending') {
+          throw new Error('The Jira backend returned an invalid sign-in status.');
+        }
+      } catch {
+        finish(new Error('Jira sign-in could not complete. Check the Cloudflare Worker URL, allowed origins, and the sign-in window.'));
+      } finally {
+        polling = false;
+      }
+    };
+    cancel = () => finish(new Error('Jira sign-in cancelled.'));
+    signal?.addEventListener('abort', cancel, { once: true });
+    if (signal?.aborted) {
+      cancel();
+      return;
+    }
+    timeout = setTimeout(() => finish(new Error('Jira sign-in timed out. Connect again.')), 5 * 60000);
+    interval = setInterval(poll, 1500);
+    const url = new URL('/connect', origin);
+    url.searchParams.set('origin', window.location.origin);
+    url.searchParams.set('state', state);
+    url.searchParams.set('challenge', challenge);
+    try {
+      popup.location.href = url.href;
+    } catch {
+      finish(new Error('The Jira sign-in window could not open. Allow pop-ups and connect again.'));
+    }
+  });
+  const connection = new JiraConnection(new JiraBridgeClient(origin, session));
   try {
     await connection.inspect();
     return connection;

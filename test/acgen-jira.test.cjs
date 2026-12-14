@@ -135,5 +135,213 @@ test('clears site access on disconnect and sanitizes authentication and transpor
   assert.match(jira.jiraErrorMessage({ code: 401 }), /authentication failed/);
   assert.match(jira.jiraErrorMessage({ code: 429 }), /rate limit/);
   assert.ok(!jira.jiraErrorMessage(new Error('secret-token')).includes('secret-token'));
-  await assert.rejects(jira.connectJira('not-an-email', 'example'), /Atlassian email/);
+  await assert.rejects(jira.connectJira('not-a-url'), /Worker HTTPS origin/);
+  assert.throws(() => jira.backendOrigin('http://untrusted.example'), /HTTPS backend origin/);
+  assert.throws(() => jira.backendOrigin('https://user:password@example.com'), /without a path or credentials/);
+  assert.equal(jira.backendOrigin('http://localhost:3101'), 'http://localhost:3101');
+});
+
+test('uses the Worker bridge without browser cookies or Atlassian credentials', async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push({ url, ...options });
+    return new Response(JSON.stringify({ tools: [], acknowledged: true }), { status: 200 });
+  });
+  const client = new jira.JiraBridgeClient('http://localhost:3101', 'opaque-application-session');
+  await client.listTools({ cursor: 'next' });
+  await client.callTool({ name: 'getJiraIssue', arguments: { cloudId: 'target-cloud' } });
+  await client.acknowledgeWrite('WEB-1');
+  await client.close();
+  assert.deepEqual(requests.map(request => request.url), [
+    'http://localhost:3101/rpc', 'http://localhost:3101/rpc',
+    'http://localhost:3101/acknowledge', 'http://localhost:3101/session',
+  ]);
+  assert.equal(requests[0].credentials, 'omit');
+  assert.equal(requests[0].headers.Authorization, 'Bearer opaque-application-session');
+  assert.equal(JSON.parse(requests[0].body).method, 'tools/list');
+  assert.equal(JSON.parse(requests[1].body).method, 'tools/call');
+  assert.equal(requests[3].method, 'DELETE');
+  assert.equal(client.session, '');
+});
+
+test('does not release local locks if backend acknowledgement fails', async () => {
+  const connection = new jira.JiraConnection(fakeClient({
+    acknowledgeWrite: async () => { throw new Error('Backend acknowledgement failed.'); },
+  }));
+  connection.writeLocks.add('WEB-1');
+  connection.attempted = true;
+  await assert.rejects(connection.acknowledgeWrite('WEB-1'), /acknowledgement failed/);
+  await assert.rejects(connection.acknowledgeWrite('create'), /acknowledgement failed/);
+  assert.equal(connection.writeLocks.has('WEB-1'), true);
+  assert.equal(connection.attempted, true);
+});
+
+function liveIssue(key = 'WEB-1', category = 'done', updated = '2026-12-14T09:00:00Z') {
+  return {
+    key,
+    fields: {
+      summary: 'Hero <script>not executable</script>',
+      description: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'AC: the CTA works.' }] }] },
+      status: { name: category, statusCategory: { key: category } },
+      issuetype: { name: 'Story' },
+      assignee: { displayName: 'Test user' },
+      updated,
+    },
+  };
+}
+
+function liveTool(name, properties, required = []) {
+  return {
+    name,
+    inputSchema: {
+      type: 'object',
+      properties: { cloudId: { type: 'string' }, ...properties },
+      required: ['cloudId', ...required],
+    },
+  };
+}
+
+function liveClient(responses = {}, tools) {
+  const string = { type: 'string' };
+  const integer = { type: 'integer' };
+  const issue = { issueIdOrKey: string };
+  const pagination = { startAt: integer, maxResults: integer };
+  return fakeClient({
+    listTools: async () => ({
+      tools: [{ name: 'getAccessibleAtlassianResources' }, ...(tools || [
+        liveTool('getJiraIssue', issue, ['issueIdOrKey']),
+        liveTool('searchJiraIssuesUsingJql', {
+          jql: string, nextPageToken: string, maxResults: integer, fields: { type: 'array' },
+        }, ['jql']),
+        liveTool('listJiraProjects', pagination),
+        liveTool('listJiraBoards', { ...pagination, projectKeyOrId: string }),
+        liveTool('listJiraBoardSprints', { ...pagination, boardId: integer }, ['boardId']),
+        liveTool('editJiraIssue', { ...issue, fields: { type: 'object' } }, ['issueIdOrKey', 'fields']),
+        liveTool('listJiraIssueTransitions', issue, ['issueIdOrKey']),
+        liveTool('transitionJiraIssue', { ...issue, transition: { type: 'object' } }, ['issueIdOrKey', 'transition']),
+        liveTool('listJiraIssueComments', { ...issue, ...pagination }, ['issueIdOrKey']),
+        liveTool('addOrEditJiraIssueComment', { ...issue, body: { type: 'object' } }, ['issueIdOrKey', 'body']),
+      ])],
+    }),
+    async callTool(request) {
+      this.calls.push(request);
+      if (request.name === 'getAccessibleAtlassianResources') {
+        return { structuredContent: [{ id: 'target-cloud', url: jira.JIRA_SITE }] };
+      }
+      const respond = responses[request.name];
+      if (respond) return respond(request.arguments);
+      if (request.name === 'getJiraIssue') return { structuredContent: liveIssue(request.arguments.issueIdOrKey) };
+      if (request.name === 'listJiraIssueTransitions') {
+        return { structuredContent: { transitions: [{ id: '31', name: 'Done' }] } };
+      }
+      return { structuredContent: { success: true } };
+    },
+  });
+}
+
+test('allows read-only access and fetches project, board, sprint and issue pages for the exact site', async () => {
+  const client = liveClient({
+    listJiraProjects: args => ({
+      structuredContent: {
+        values: [{ key: args.startAt ? 'APP' : 'WEB', name: 'Project' }],
+        total: 2, startAt: args.startAt,
+      },
+    }),
+    listJiraBoards: () => ({ structuredContent: { values: [{ id: 8, name: 'Web board' }], isLast: true } }),
+    listJiraBoardSprints: () => ({ structuredContent: { values: [{ id: 12, name: 'Sprint 12' }], isLast: true } }),
+  });
+  const connection = new jira.JiraConnection(client);
+  await connection.inspect();
+  assert.equal(connection.hasTool('createJiraIssue'), false);
+  assert.deepEqual((await connection.projects()).map(project => project.key), ['WEB', 'APP']);
+  await connection.boards('WEB');
+  await connection.sprints('8');
+  assert.deepEqual(client.calls.find(call => call.name === 'listJiraBoardSprints').arguments, {
+    cloudId: 'target-cloud', boardId: 8, startAt: 0, maxResults: 50,
+  });
+  assert.ok(client.calls.filter(call => call.name !== 'getAccessibleAtlassianResources')
+    .every(call => call.arguments.cloudId === 'target-cloud'));
+});
+
+test('aggregates every search page, validates status categories, and scopes quoted search text', async () => {
+  const client = liveClient({
+    searchJiraIssuesUsingJql: args => ({
+      structuredContent: args.nextPageToken
+        ? { issues: [liveIssue('WEB-3', 'new')], isLast: true }
+        : { issues: [liveIssue('WEB-1'), liveIssue('WEB-2', 'indeterminate')], nextPageToken: 'next' },
+    }),
+  });
+  const connection = new jira.JiraConnection(client);
+  await connection.inspect();
+  assert.deepEqual(await connection.progress({ projectKey: 'WEB', sprintId: '12' }), {
+    total: 3, done: 1, active: 1, todo: 1, percent: 33,
+  });
+  const calls = client.calls.filter(call => call.name === 'searchJiraIssuesUsingJql');
+  assert.equal(calls[1].arguments.nextPageToken, 'next');
+  assert.equal(calls[0].arguments.jql, 'project = "WEB" AND sprint = 12 ORDER BY key ASC');
+  assert.equal(jira.scopeJql({ projectKey: 'WEB', search: 'web-42' }), 'project = "WEB" AND key = "WEB-42" ORDER BY key ASC');
+  assert.ok(jira.scopeJql({ projectKey: 'WEB', search: '") OR project = OTHER' }).includes('AND text ~ "'));
+  assert.throws(() => jira.scopeJql({ projectKey: 'WEB" OR x' }), /valid Jira project/);
+  assert.throws(() => jira.scopeJql({ projectKey: 'WEB', sprintId: '12 OR x' }), /valid sprint/);
+  assert.throws(() => jira.summarizeIssues([{ category: undefined }]), /status categories/);
+});
+
+test('refuses incomplete, repeated, and changing search pages instead of displaying partial progress', async () => {
+  for (const response of [
+    () => ({ issues: [liveIssue()] }),
+    () => ({ issues: [liveIssue()], nextPageToken: 'repeat' }),
+    () => ({ issues: [], isLast: false }),
+  ]) {
+    const connection = new jira.JiraConnection(liveClient({
+      searchJiraIssuesUsingJql: () => ({ structuredContent: response() }),
+    }));
+    await connection.inspect();
+    await assert.rejects(connection.progress({ projectKey: 'WEB' }), /pagination|pagination metadata|paging|partial|changed/);
+  }
+});
+
+test('edits only changed fields, preserves untouched rich descriptions, and refuses stale versions', async () => {
+  const client = liveClient();
+  const connection = new jira.JiraConnection(client);
+  await connection.inspect();
+  const original = await connection.getIssue('WEB-1');
+  assert.equal(original.description, 'AC: the CTA works.');
+  await connection.editIssue(original, { summary: 'Updated summary' });
+  const write = client.calls.find(call => call.name === 'editJiraIssue');
+  assert.deepEqual(write.arguments.fields, { summary: 'Updated summary' });
+  assert.equal(write.arguments.issueIdOrKey, 'WEB-1');
+  assert.equal(connection.writeLocks.size, 0);
+  await assert.rejects(connection.editIssue({ ...original, updated: 'old-version' }, { summary: 'Another' }), /changed in Jira/);
+  await assert.rejects(connection.editIssue(original, { summary: original.summary }), /no ticket changes/);
+  assert.equal(client.calls.filter(call => call.name === 'editJiraIssue').length, 1);
+});
+
+test('validates transitions and comments, locks uncertain writes, and never retries automatically', async () => {
+  let writes = 0;
+  const client = liveClient({
+    addOrEditJiraIssueComment: () => {
+      writes += 1;
+      throw new Error('private token must not be exposed');
+    },
+  });
+  const connection = new jira.JiraConnection(client);
+  await connection.inspect();
+  const original = await connection.getIssue('WEB-1');
+  await connection.transitionIssue(original, '31');
+  assert.deepEqual(client.calls.find(call => call.name === 'transitionJiraIssue').arguments.transition, { id: '31' });
+  await assert.rejects(connection.transitionIssue(original, '999'), /no longer available/);
+  await assert.rejects(connection.addComment(original, ''), /Enter a comment/);
+  await assert.rejects(connection.addComment(original, 'Review complete.'), error => {
+    assert.match(error.message, /uncertain/);
+    assert.ok(!error.message.includes('private token'));
+    return true;
+  });
+  await assert.rejects(connection.addComment(original, 'Review complete.'), /previous write/);
+  assert.equal(writes, 1);
+  assert.equal(connection.writeLocks.has('WEB-1'), true);
+  await connection.acknowledgeWrite('WEB-1');
+  assert.equal(connection.writeLocks.has('WEB-1'), false);
+  const request = client.calls.find(call => call.name === 'addOrEditJiraIssueComment');
+  assert.equal(request.arguments.body.type, 'doc');
+  assert.equal(request.arguments.body.content[0].content[0].text, 'Review complete.');
 });

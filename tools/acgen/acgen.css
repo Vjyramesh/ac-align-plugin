@@ -486,6 +486,30 @@
   margin-bottom: 8px;
 }
 
+.acgen .jira-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.acgen .jira-comment {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--spectrum-gray-300, #dadada);
+  border-radius: var(--spectrum-corner-radius-100, 4px);
+  overflow-wrap: anywhere;
+}
+
+.acgen .jira-comment strong {
+  font-size: 12px;
+}
+
+.acgen #issue-edit {
+  margin: 20px 0;
+  padding: 12px;
+  border: 1px solid var(--spectrum-gray-300, #dadada);
+  border-radius: var(--spectrum-corner-radius-100, 4px);
+}
+
 .acgen .verification-context {
   display: flex;
   flex-wrap: wrap;

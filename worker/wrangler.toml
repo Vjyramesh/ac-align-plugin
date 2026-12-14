@@ -1,0 +1,23 @@
+name = "acgen-jira"
+main = "index.js"
+compatibility_date = "2026-12-08"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+
+[vars]
+# Must match the deployed workers.dev or custom-domain origin.
+PUBLIC_ORIGIN = "https://acgen-jira.vjyramesh.workers.dev"
+PLUGIN_ORIGINS = "https://main--ac-align-plugin--vjyramesh.aem.page,https://main--ac-align-plugin--vjyramesh.aem.live,http://localhost:3000,http://127.0.0.1:3100"
+JIRA_SITE = "https://vjyramesh.atlassian.net"
+
+[[durable_objects.bindings]]
+name = "JIRA_SESSIONS"
+class_name = "JiraSessions"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["JiraSessions"]
+
+# SESSION_ENCRYPTION_KEY must be configured using `wrangler secret put`,
+# never in this file. Generate 32 random bytes, encoded as base64.

@@ -9,26 +9,27 @@ The loader explicitly registers Spectrum's core theme alongside the light color
 and medium scale fragments. The surrounding layout uses Spectrum typography,
 spacing, and color tokens so native file upload and plugin panels match the controls.
 
-## Workspace layout preview
+## Jira workspace
 
 The plugin has a desktop sidebar and compact navigation on smaller screens:
 
-- **Overview** is the initial screen, showing sample issue completion, active
-  work, blockers, and next actions. In **Settings > Overview scope**, choose
-  the sample project and either the entire project or a sample sprint.
-  Changes apply immediately and remain in page memory only. Progress is based
-  on issue counts, not story points; no live Jira progress is fetched.
+- **Overview** is the initial screen. Connect Jira, then choose an accessible
+  project in **Settings > Overview scope**. For sprint scope, also choose a board
+  and sprint. **Apply scope and refresh** loads issue-count completion, Done,
+  In Progress, and To Do totals from Jira. Progress uses status categories, not
+  story points or an inferred blocked status. It includes only issues accessible
+  to the connected account.
 - **Create AC & Jira ticket** on Overview opens the existing PDF/Word upload,
   Gemini generation, draft review, and single Jira issue creation flow in a
   scrollable modal. Close or Escape preserves the draft. Closing is disabled
   while processing; generation can still be cancelled using Cancel.
   **Jira connection settings** opens Settings and Back returns to the modal.
-- **Jira work items** starts with a full-width sample ticket list. Selecting a
-  ticket opens a scrollable details modal over the list, with **Verify acceptance
-  criteria** as the only ticket action. **Close** or Escape dismisses the modal
-  and returns focus to the selected ticket without losing the list position.
-  Verify closes the modal and opens verification with the selected ticket;
-  **Choose sample ticket** returns to the list.
+- **Jira work items** shows a paginated Jira list for the configured scope, with
+  text/key search and an issue-type filter when metadata is available.
+  Selecting a ticket opens its live details in a scrollable modal. Available
+  controls include editing, status transitions, comments, refresh, and **Verify
+  acceptance criteria**. **Close** or Escape returns to the list; unsaved edits
+  require confirmation before being discarded.
 - **AC verification** previews page selection, a score out of 100, criterion-level
   findings, and a future action to send findings to Jira.
 - **Page quality** previews Lighthouse categories, SEO, a proposed target of 90,
@@ -36,20 +37,29 @@ The plugin has a desktop sidebar and compact navigation on smaller screens:
 - The **settings gear** opens the existing Jira connection controls. Back returns
   to the workspace you came from; navigating does not clear the current draft.
 
-Navigation, overview scope configuration, and sample ticket selection are
-interactive in the new preview screens. Tickets and progress are fictional,
-scores/findings are illustrative, and unavailable
-actions are disabled. They do not fetch or update Jira tickets, select/inspect a
-DA page, run Lighthouse, or calculate scores. Verification's fixed example report
-is independent of the selected sample ticket. No new remote integrations or data
-persistence are introduced in this design phase. Live ticket updates, scoring
-rules, audit execution, and threshold configuration remain future implementation.
+Jira screens start empty, not with sample tickets. Refresh explicitly to fetch
+external Jira changes; there is no issue polling or push subscription.
+Configuration, the opaque application-session handle, fetched issues, and drafts
+remain in page memory only. Jira OAuth credentials are encrypted in Cloudflare
+Durable Object storage. Disconnecting clears the selected ticket, fetched data,
+and backend session.
+
+The overview reads every search page before showing totals. Missing pagination
+metadata, repeated pages, incomplete status data, and scopes exceeding the
+10,000-item safety limit produce an error instead of partial progress.
+
+**AC verification and Page quality remain design previews.** Their illustrative
+scores and findings are not derived from the selected issue or page. The plugin
+does not inspect a DA page, run Lighthouse, calculate real scores, or post these
+sample findings to Jira; that posting action remains disabled.
 
 ## Plugin development
 
-The standalone entry point is `/tools/acgen/index.html`. There is no build step or
-runtime dependency installation. Serve the repository with the AEM CLI below, or
-any local static server for standalone testing.
+The standalone entry point is `/tools/acgen/index.html`. The plugin frontend has
+no build step or runtime dependency installation. Serve the repository with the
+AEM CLI below, or any local static server for standalone testing. Jira sign-in
+also requires the deployed Cloudflare Worker described below; no local backend
+server is needed.
 
 1. Open `http://localhost:3000/tools/acgen/index.html` when using the AEM CLI.
    The plugin opens on Overview; click **Create AC & Jira ticket** to open
@@ -110,24 +120,44 @@ proxy, secret management, authorization, rate limits, and approved data policies
 
 ### Jira MCP connection in the plugin
 
-The optional Jira panel connects directly to Atlassian's official Streamable HTTP
-MCP server, `https://mcp.atlassian.com/v2/mcp?tools=all`, using the browser MCP SDK.
-The `tools=all` option exposes paginated tool definitions so the plugin can inspect
-the creation schema. It is not a VS Code-only MCP configuration.
+Jira uses Atlassian OAuth sign-in, following the architecture of the separate
+AC Align app: PKCE, a backend callback, encrypted server-side credentials, and
+the official Atlassian MCP SDK. **No email, password, or manually generated API
+token is entered in the plugin.** OAuth still requests Jira read, search, and
+write permissions through Atlassian's consent screen; these permissions are not
+the same as manually creating a scoped token.
 
-1. Ask your Atlassian admin to enable **API token authentication** for the
-   Atlassian MCP server. Your account must have access to
-   `https://vjyramesh.atlassian.net` and permission to create issues.
-2. Follow Atlassian's [scoped MCP token setup guide](https://support.atlassian.com/atlassian-ai-gateway/docs/configure-authentication-via-api-token/).
-   Grant the MCP Jira read/write scopes needed by `createJiraIssue`
-   (`read:jira:agent-interface` and `write:jira:agent-interface`) and site discovery
-   as directed by Atlassian. Do not enter your account password.
-3. Click the **workspace settings gear** at the top of the plugin (or **Jira
-   connection settings** inside the creation modal). Enter your Atlassian
-   email and scoped token in **Atlassian MCP connection**, then click **Connect
-   and test Jira**. This only discovers tools and verifies access to the configured
-   site; it does not create an issue. Connection errors remain visible in Settings.
-4. Click **Back to AC creation** when opened from the creation modal, or return
+The dedicated [Cloudflare Worker](./worker/) connects to
+`https://mcp.atlassian.com/v2/mcp?tools=all`. The browser uses its restricted bridge,
+not the Atlassian endpoint directly. No local backend server is needed once the
+Worker is deployed. The existing AC Align project is unchanged.
+
+This repository's Worker is deployed at
+**https://acgen-jira.vjyramesh.workers.dev** and is prefilled in Settings.
+Its encryption secret and allowed origins are already configured. Use
+**Connect Jira** to authorize your account; deployment does not sign you in
+to Atlassian automatically. The deployment instructions below are for setting
+up another Worker; do not regenerate the existing secret for normal updates.
+
+1. Use the preconfigured Worker, or deploy your own using
+   [Cloudflare deployment](#cloudflare-deployment) below.
+   The configured Jira site is `https://vjyramesh.atlassian.net`. No Jira API key,
+   client secret, or manually registered OAuth client is required; the MCP SDK
+   performs dynamic client registration using Atlassian's advertised configuration.
+2. Click the **settings gear**, keep or change the **Jira Cloudflare Worker URL**, and click
+   **Connect Jira**. Allow the pop-up, sign in on Atlassian, and approve app access.
+   The plugin briefly polls the backend only during sign-in, using a one-use
+   proof-bound delivery handshake. This works without third-party cookies or
+   retaining a cross-origin window opener in the DA.live iframe. A top-level,
+   HttpOnly, SameSite=Lax cookie protects the OAuth callback. **Cancel sign-in**
+   stops the local attempt.
+3. After sign-in, the backend validates access to the configured site and the
+   plugin loads exposed tools and accessible projects. Connecting never writes
+   to Jira. Tool availability still depends on Atlassian admin policies, app
+   authorization, and account/project permissions. The old MCP API-token
+   authentication admin setting is not needed for this OAuth flow.
+4. Choose a project or sprint and apply the scope to load Overview and the issue
+   list. To create a ticket, click **Back to AC creation** when opened from the creation modal, or return
    to Overview and click **Create AC & Jira ticket**. The connection,
    selected file, draft, and issue fields are preserved when switching views.
    Generate and review your criteria. Enter an existing Jira **project key**,
@@ -135,7 +165,7 @@ the creation schema. It is not a VS Code-only MCP configuration.
    The plugin does not assume which project or issue types exist on your site.
 5. Confirm the destination and draft, then click **Create Jira issue**.
    The edited draft becomes the description of **one** issue. It does not create
-   subtasks, update existing issues, upload the original PDF/Word file, or populate
+   subtasks, upload the original PDF/Word file, or populate
    custom acceptance-criteria fields.
 6. Follow the returned issue link. Within the current page session, creation is locked after a write attempt,
    including failures where the outcome is uncertain. Check Jira for duplicates
@@ -145,19 +175,131 @@ The plugin checks the server-advertised schema and reports unsupported required
 fields rather than silently dropping them. Jira project-specific required fields
 may still cause rejection. Drafts sent to Jira are limited to 32,000 characters.
 
-Jira credentials are held only in page memory, never saved to browser storage or
-sent to Gemini or DA. The token field clears after connection; the connection
-holds its authorization header in memory until disconnected. **Disconnect and
-clear Jira credentials** and **Clear all** remove the local connection. They do
-not revoke the token on Atlassian; revoke development tokens after testing.
-Never paste credentials into source code or chat. This direct-token mode is for
-development only. Use OAuth and approved credential handling for production.
+### Updating existing Jira issues
 
-Allow access to `esm.sh` (Spectrum and MCP modules), `cdn.jsdelivr.net` (Word
-reader), and `mcp.atlassian.com` in your development network/CSP. These browser
-libraries execute within the plugin; use only approved dependencies and
-non-sensitive development data. Atlassian's browser CORS, network/IP policies,
-MCP scopes, and admin permissions must permit the connection.
+Open a ticket from **Jira work items** to load its current description, status,
+assignee, allowed transitions, and paginated comments, subject to exposed tools.
+Every write requires confirmation, including a warning that the successful
+refresh discards other unsaved edits or comment text:
+
+- **Save changes** sends only modified fields. Summaries are limited to 255
+  characters. Descriptions are displayed as safe plain text; replacing a
+  description requires explicit opt-in and loses rich formatting, tables, and
+  mentions. Unchanged rich descriptions are preserved. Replacement descriptions
+  are limited to 32,000 characters; dedicated custom AC fields are not mapped.
+- **Change status** uses a currently allowed transition, not an arbitrary status.
+- **Add comment** posts manually entered text, not the illustrative verification
+  or quality findings.
+
+Before a write, the plugin reloads the issue and checks its `updated` timestamp.
+A stale or missing timestamp blocks the operation; refresh and review before
+retrying. This is a preflight conflict check, not an atomic conditional update:
+another edit can still occur between the check and the write.
+
+There are no automatic write retries. An uncertain write locks further mutations
+for that issue in the current connection. Check Jira, refresh the ticket, and
+explicitly acknowledge review before unlocking. A successful write followed by a
+failed refresh is reported separately so it is not mistaken for a failed write.
+
+### Cloudflare deployment
+
+The frontend remains static/no-build. Cloudflare runs the backend; neither
+DA.live nor AEM runs server code. The separate [Worker package](./worker/package.json)
+contains its own dependencies and deployment tooling. The entire `worker/`
+directory is excluded from AEM delivery by `.hlxignore`.
+
+Use Node.js 22.19 or later for deployment tooling, and a Cloudflare account with
+Workers enabled. Run these commands from the repository root:
+
+```sh
+cd worker
+npm ci
+npx wrangler login
+npm run deploy
+```
+
+The first deployment creates the Worker and its SQLite-backed Durable Object
+namespace and prints its HTTPS `workers.dev` URL. It deliberately returns **503**
+until the public origin and encryption secret are configured.
+
+1. In [worker/wrangler.toml](./worker/wrangler.toml), set `PUBLIC_ORIGIN` to the
+   exact URL printed by deployment, without a path. Set `JIRA_SITE` if needed.
+2. Set `PLUGIN_ORIGINS` to a comma-separated allowlist of exact **plugin iframe
+   origins**, for example `https://main--ac-align-plugin--vjyramesh.aem.page`.
+   This is normally not `https://da.live`. The current allowlist includes the
+   main `.aem.page` and `.aem.live` sites, `http://localhost:3000`, and
+   `http://127.0.0.1:3100`. Remove unused local origins for production.
+   Wildcards are not supported.
+3. Generate and upload a private session-encryption key, then redeploy. Run from
+   `worker/`; the generated key goes directly to Cloudflare secret storage:
+
+   ```sh
+   openssl rand -base64 32 | npx wrangler secret put SESSION_ENCRYPTION_KEY
+   npm run deploy
+   ```
+
+   Do this secret-generation step only once. Keep the same secret across
+   deployments; changing or losing it invalidates existing sessions. Never put
+   the key in the plugin, deployment variables, or committed files.
+4. Request `https://YOUR-WORKER.workers.dev/health`; expect HTTP 200 and
+   `{"ok":true}`. This checks configuration, not Atlassian account access.
+   Enter that Worker origin in the plugin's **Jira Cloudflare Worker URL** field.
+   Then connect Jira to authorize your account. The OAuth callback is
+   `/oauth/callback`; the SDK registers its complete HTTPS URL.
+
+SQLite-backed Durable Objects are supported on Workers Free. The deployment
+configuration includes the required binding and initial SQLite migration.
+Free-plan CPU, request, storage, and Durable Object limits still apply; this is
+not a guarantee of zero cost on every account or workload. See
+[Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and
+[Durable Object pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+Keep the migration history when deploying updates. Apply appropriate Cloudflare
+access controls, monitoring, and rate limits for production use; the built-in
+per-IP limiter is a basic safeguard, not a substitute for gateway protection.
+
+OAuth access/refresh tokens never go to the plugin, Gemini, or DA. They are stored
+with AES-256-GCM encryption in Durable Object storage, using the Worker secret.
+A single coordinator serializes session mutations, and persistent write locks
+survive Worker restarts. An opaque, origin-bound application session is kept only in plugin memory,
+never browser storage or URLs. It expires after eight hours; reloading the plugin
+requires signing in again. Abandoned sign-in records expire after ten minutes;
+expired records are rejected immediately on access and pruned using Durable
+Object alarms and sign-in cleanup. Previous local-backend sessions are not
+migrated; sign in again after switching to the Worker.
+
+**Disconnect Jira** and **Clear all** delete the backend session when reachable.
+If deletion fails, the UI reports that failure while clearing its local handle;
+the server session remains until expiry/cleanup. Disconnect does not revoke the
+Atlassian grant; revoke app access in Atlassian when needed.
+
+The bridge checks exact origin, session, configured cloud ID, and an allowlist of
+Jira tools. It has no arbitrary URL proxy. It also persists write-attempt locks
+and requires explicit acknowledgements before uncertain writes can be retried.
+
+Allow browser access to the Worker, `esm.sh` (Spectrum), and `cdn.jsdelivr.net`
+(Word reader). Allow the backend to access Atlassian's MCP and advertised OAuth
+endpoints. Use approved dependencies and non-sensitive development data.
+
+### Validation
+
+Run the focused automated checks:
+
+```sh
+node --test test/acgen.test.cjs test/acgen-jira.test.cjs
+npm test --prefix worker
+npx --no-install eslint 'tools/acgen/*.js' 'worker/**/*.js'
+npx --no-install stylelint 'tools/acgen/*.css'
+```
+
+Tests exercise the real MCP SDK's OAuth discovery, dynamic registration, and
+S256 code exchange against mocked HTTP, plus callback validation, one-use delivery,
+encrypted sessions, restricted tools/site/origin, and write locks. Worker tests
+also dry-run the deployment bundle and exercise OAuth and concurrent writes in
+Cloudflare's actual local Workers runtime, including SQLite persistence across
+runtime restarts and the Cloudflare-compatible schema validator. Existing
+Jira workflow and Gemini/file tests remain in place. Browser checks use mocked
+backend responses; real Atlassian consent and Jira writes require verification
+with your account and its permissions.
 
 ### Plugin validation
 
