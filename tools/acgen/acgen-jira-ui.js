@@ -1,4 +1,5 @@
 import { documentText } from './acgen-jira.js';
+import jiraDescriptionHTML from './acgen-jira-description.js';
 
 const get = (id) => document.getElementById(id);
 
@@ -279,7 +280,7 @@ export default function initJiraWorkspace({ getConnection, runOperation }) {
     get('detail-assignee').textContent = issue.assignee;
     get('detail-type').textContent = issue.type;
     get('detail-updated').textContent = issue.updated || 'Timestamp unavailable; writing is disabled.';
-    get('detail-description').textContent = issue.description || 'No description.';
+    get('detail-description').innerHTML = jiraDescriptionHTML(issue.descriptionContent);
     get('issue-summary-edit').value = issue.summary;
     get('issue-description-edit').value = issue.description;
     get('issue-description-replace').checked = false;

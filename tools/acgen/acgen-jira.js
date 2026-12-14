@@ -48,6 +48,7 @@ export function normalizeIssue(data) {
     key: issue.key,
     summary: fields.summary,
     description: documentText(fields.description).trimEnd(),
+    descriptionContent: fields.description,
     status: fields.status?.name || 'Unknown',
     category: fields.status?.statusCategory?.key,
     type: fields.issuetype?.name || 'Unknown',

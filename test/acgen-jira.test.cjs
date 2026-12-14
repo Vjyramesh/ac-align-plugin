@@ -334,6 +334,7 @@ test('edits only changed fields, preserves untouched rich descriptions, and refu
   await connection.inspect();
   const original = await connection.getIssue('WEB-1');
   assert.equal(original.description, 'AC: the CTA works.');
+  assert.deepEqual(original.descriptionContent, liveIssue().fields.description);
   await connection.editIssue(original, { summary: 'Updated summary' });
   const write = client.calls.find(call => call.name === 'editJiraIssue');
   assert.deepEqual(write.arguments.fields, { summary: 'Updated summary' });

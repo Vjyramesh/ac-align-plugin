@@ -186,8 +186,9 @@
             <h3 id="issue-detail-title" tabindex="-1">Ticket details</h3>
             <div id="issue-messages"></div>
             <dl class="issue-properties"><div><dt>Status</dt><dd id="detail-status"></dd></div><div><dt>Assignee</dt><dd id="detail-assignee"></dd></div><div><dt>Issue type</dt><dd id="detail-type"></dd></div><div><dt>Updated in Jira</dt><dd id="detail-updated"></dd></div></dl>
-            <h4>Description / acceptance criteria</h4><p id="detail-description" class="jira-text"></p>
-            <p class="hint">Acceptance criteria in the description appear here. Dedicated custom AC fields are not mapped. Rich content is displayed as plain text.</p>
+            <h4 id="detail-description-title">Description / acceptance criteria</h4>
+            <div id="detail-description" class="jira-description" role="region" aria-labelledby="detail-description-title"></div>
+            <p class="hint">Jira rich-text formatting is preserved where supported. Dedicated custom AC fields are not mapped. Use the ticket link to view attachments and unsupported content in Jira.</p>
             <div class="actions"><sp-button id="issue-refresh" variant="secondary">Refresh ticket</sp-button></div>
             <p id="issue-operation-status" role="status"></p>
             <p id="issue-write-warning" class="warning" hidden>The previous write is unconfirmed. Follow the ticket link and check Jira before allowing another write.</p>

@@ -191,7 +191,10 @@ Every write requires confirmation, including a warning that the successful
 refresh discards other unsaved edits or comment text:
 
 - **Save changes** sends only modified fields. Summaries are limited to 255
-  characters. Descriptions are displayed as safe plain text; replacing a
+  characters. Description previews preserve Jira rich text, including headings,
+  lists, tables, links, code, and text formatting. Attachments and unsupported
+  content are labeled for viewing in Jira. Plain-text descriptions retain line
+  breaks. The preview is read-only; replacing a
   description requires explicit opt-in and loses rich formatting, tables, and
   mentions. Unchanged rich descriptions are preserved. Replacement descriptions
   are limited to 32,000 characters; dedicated custom AC fields are not mapped.
