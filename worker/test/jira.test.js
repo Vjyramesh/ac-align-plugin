@@ -131,6 +131,8 @@ test('allows all opted-in local ports and project branches without accepting unr
     'http://[::1]:32000',
     'https://feature--ac-align-plugin--vjyramesh.aem.page',
     'https://main--ac-align-plugin--vjyramesh.aem.live',
+    'https://main--ac-align-plugin--vjyramesh.preview.da.live',
+    'https://feature--ac-align-plugin--vjyramesh.live.da.live',
   ].forEach((value) => assert.equal(allowsPluginOrigin(config, value), true, value));
   [
     'null',
@@ -146,6 +148,12 @@ test('allows all opted-in local ports and project branches without accepting unr
     'https://nested.feature--ac-align-plugin--vjyramesh.aem.page',
     'http://feature--ac-align-plugin--vjyramesh.aem.page',
     'https://feature--ac-align-plugin--vjyramesh.aem.page:8443',
+    'https://main--other-project--vjyramesh.preview.da.live',
+    'https://main--ac-align-plugin--other-owner.live.da.live',
+    'https://main--ac-align-plugin--vjyramesh.preview.da.live.evil.example',
+    'https://nested.main--ac-align-plugin--vjyramesh.preview.da.live',
+    'http://main--ac-align-plugin--vjyramesh.preview.da.live',
+    'https://main--ac-align-plugin--vjyramesh.preview.da.live:8443',
   ].forEach((value) => assert.equal(allowsPluginOrigin(config, value), false, value));
   assert.equal(allowsPluginOrigin({ ...config, allowLocalOrigins: false }, 'http://localhost:4000'), false);
   assert.equal(allowsPluginOrigin({ ...config, aemProject: '' }, 'https://main--ac-align-plugin--vjyramesh.aem.page'), false);

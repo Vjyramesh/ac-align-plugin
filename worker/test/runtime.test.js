@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { Miniflare, Response as RuntimeResponse, convertV4MiniflareOptions } from 'miniflare';
 
 const publicOrigin = 'https://acgen-jira.example.com';
-const pluginOrigin = 'http://localhost:4000';
+const pluginOrigin = 'https://main--ac-align-plugin--vjyramesh.preview.da.live';
 const issuer = 'https://auth.atlassian.com';
 const reply = (value, status = 200) => new RuntimeResponse(JSON.stringify(value), {
   status, headers: { 'Content-Type': 'application/json' },

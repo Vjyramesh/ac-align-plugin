@@ -31,9 +31,9 @@ export function allowsPluginOrigin(config, value) {
   }
   if (config.allowLocalOrigins && LOOPBACK_HOSTS.has(url.hostname)) return true;
   if (!config.aemProject || url.protocol !== 'https:' || url.port) return false;
-  const [site, service, domain, extra] = url.hostname.split('.');
+  const [site, ...domain] = url.hostname.split('.');
   const suffix = `--${config.aemProject}`;
-  return extra === undefined && service === 'aem' && ['page', 'live'].includes(domain)
+  return ['aem.page', 'aem.live', 'preview.da.live', 'live.da.live'].includes(domain.join('.'))
     && site.endsWith(suffix) && /^[a-z0-9][a-z0-9-]*$/.test(site.slice(0, -suffix.length));
 }
 

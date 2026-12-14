@@ -231,8 +231,10 @@ until the public origin and encryption secret are configured.
 2. Configure allowed plugin environments:
    - `PLUGIN_ORIGINS` lists additional exact origins, currently `https://da.live`.
    - `PLUGIN_AEM_PROJECT = "ac-align-plugin--vjyramesh"` permits all branches
-     of this repository on HTTPS `.aem.page` and `.aem.live`, including the
-     plugin iframe's own origin. Other repositories and owners are not trusted.
+     of this repository on HTTPS `.aem.page`, `.aem.live`, `.preview.da.live`,
+     and `.live.da.live`, including the plugin iframe's own origin. For example,
+     `https://main--ac-align-plugin--vjyramesh.preview.da.live` is allowed.
+     Other repositories and owners are not trusted.
    - `ALLOW_LOCAL_PLUGIN_ORIGINS = "true"` permits HTTP/HTTPS loopback origins
      on any port: `localhost`, `127.0.0.1`, and `[::1]`. For example,
      `http://localhost:4000` works without adding another allowlist entry.
