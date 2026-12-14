@@ -227,9 +227,10 @@ until the public origin and encryption secret are configured.
 2. Set `PLUGIN_ORIGINS` to a comma-separated allowlist of exact **plugin iframe
    origins**, for example `https://main--ac-align-plugin--vjyramesh.aem.page`.
    This is normally not `https://da.live`. The current allowlist includes the
-   main `.aem.page` and `.aem.live` sites, `http://localhost:3000`, and
-   `http://127.0.0.1:3100`. Remove unused local origins for production.
-   Wildcards are not supported.
+   main `.aem.page` and `.aem.live` sites, `http://localhost:3000`,
+   `http://127.0.0.1:3100`, and `http://localhost:3100`. Browsers treat
+   `localhost` and `127.0.0.1` as different origins; list each address you use.
+   Remove unused local origins for production. Wildcards are not supported.
 3. Generate and upload a private session-encryption key, then redeploy. Run from
    `worker/`; the generated key goes directly to Cloudflare secret storage:
 
