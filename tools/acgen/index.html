@@ -7,58 +7,64 @@
     <title>Acceptance Criteria Studio</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="./acgen.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" integrity="sha384-/cXAMbzovUIKbBERjPmR3SnPTh8siWr5lsvFYj1Uq4XP0yaJUZJmsh0YXyGv5P0y" crossorigin="anonymous"></script>
     <script type="module" src="https://da.live/nx/utils/sdk.js"></script>
     <script type="module" src="./acgen.js"></script>
   </head>
   <body class="acgen">
-    <main>
+    <sp-theme color="light" scale="medium">
+    <p id="loading" role="status">Loading Spectrum interface...</p>
+    <main id="app" inert>
       <header>
         <p class="eyebrow">DA.LIVE / AUTHOR TOOLS</p>
-        <h1>Acceptance Criteria Studio</h1>
+        <div class="page-heading">
+          <h1>Acceptance Criteria Studio</h1>
+          <sp-button id="open-settings" variant="secondary" type="button" icon-only label="Jira settings" title="Jira settings" aria-controls="settings-view" aria-expanded="false">
+            <svg slot="icon" viewBox="0 0 24 25" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 3h4l.5 2.5 2 1.2L19 6l2 3.5-2 1.8v2.4l2 1.8-2 3.5-2.5-.7-2 1.2L14 22h-4l-.5-2.5-2-1.2L5 19l-2-3.5 2-1.8v-2.4L3 9.5 5 6l2.5.7 2-1.2Z"></path>
+              <circle cx="12" cy="12.5" r="3"></circle>
+            </svg>
+          </sp-button>
+        </div>
         <p>Turn meeting notes into a clear, actionable plan for every component.</p>
         <p id="connection" class="connection" role="status">Standalone mode. Copy or download your results.</p>
       </header>
 
+      <p id="error" class="error" role="alert" hidden></p>
+
+      <div id="ticket-view">
       <form id="generate-form">
         <fieldset id="inputs">
           <details class="settings" open>
             <summary>Gemini connection <span>Development only</span></summary>
-            <label for="api-key">Gemini API key</label>
-            <input id="api-key" type="password" autocomplete="off" spellcheck="false" required aria-describedby="key-help">
+            <sp-field-label for="api-key" required>Gemini API key</sp-field-label>
+            <sp-textfield id="api-key" type="password" autocomplete="off" required label="Gemini API key"></sp-textfield>
             <p id="key-help" class="hint">Kept only in this page's memory, never saved to browser storage. Clear it when finished. Do not use a production key.</p>
-            <label for="model">Model ID</label>
-            <input id="model" value="gemini-2.5-flash" required pattern="[A-Za-z0-9._\-]+" spellcheck="false" aria-describedby="model-help">
+            <sp-field-label for="model" required>Model ID</sp-field-label>
+            <sp-textfield id="model" value="gemini-2.5-flash" required pattern="[A-Za-z0-9._\-]+" label="Model ID"></sp-textfield>
             <p id="model-help" class="hint">Use a Gemini model available to your key that supports structured JSON output.</p>
           </details>
 
-          <label for="project-title">Feature or meeting title <span class="optional">(optional)</span></label>
-          <input id="project-title" maxlength="160" placeholder="For example: Product listing redesign">
+          <sp-field-label for="project-title">Feature or meeting title (optional)</sp-field-label>
+          <sp-textfield id="project-title" maxlength="160" placeholder="For example: Product listing redesign" label="Feature or meeting title (optional)"></sp-textfield>
 
-          <div class="label-row">
-            <label for="notes">Meeting notes</label>
-            <button id="use-selection" class="secondary compact" type="button" disabled>Use DA selection</button>
-          </div>
-          <textarea id="notes" rows="10" maxlength="60000" required placeholder="Paste the discussion, decisions, component details, tasks, responsive behavior, and design references here..."></textarea>
-          <p class="hint">Up to 60,000 characters. Select text in the DA document to import it, or paste your notes.</p>
+          <label for="meeting-file">Meeting notes file</label>
+          <input id="meeting-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required aria-describedby="file-help file-summary">
+          <p id="file-help" class="hint">Choose one PDF or Word (.docx) file, up to 10 MiB. Include component, design, and viewport details in the file. Legacy .doc files are not supported.</p>
+          <p id="file-summary" class="hint" role="status">No file selected.</p>
+          <p class="hint">PDFs are sent to Gemini as documents. Word files are converted to text in your browser (up to 60,000 characters); embedded images are not included. Design links are not opened.</p>
 
-          <label for="design-context">Design and viewport context <span class="optional">(optional)</span></label>
-          <textarea id="design-context" rows="3" maxlength="10000" placeholder="Design links, frame names, mobile/tablet/desktop widths, variants, spacing, interactions..."></textarea>
-          <p class="hint">Links are treated as references, not fetched or visually inspected. Missing details become open questions, not invented requirements.</p>
-
-          <label class="consent" for="consent">
-            <input id="consent" type="checkbox" required>
-            <span>I am authorized to send these notes and design context to Google Gemini. I will not include confidential or personal information.</span>
-          </label>
+          <sp-checkbox id="consent">I am authorized to send this file's content and the title to Google Gemini. I will not include confidential or personal information.</sp-checkbox>
         </fieldset>
         <div class="actions">
-          <button id="generate" type="submit">Generate acceptance criteria</button>
-          <button id="cancel" class="secondary" type="button" hidden>Cancel</button>
-          <button id="clear" class="secondary" type="button">Clear all</button>
+          <sp-button id="generate" variant="accent" type="button">Generate acceptance criteria</sp-button>
+          <sp-button id="cancel" variant="secondary" type="button" hidden>Cancel</sp-button>
+          <sp-button id="clear" variant="secondary" type="button">Clear all</sp-button>
+          <sp-progress-circle id="busy" size="s" indeterminate label="Processing" hidden></sp-progress-circle>
         </div>
       </form>
 
       <p id="status" role="status" aria-live="polite"></p>
-      <p id="error" class="error" role="alert" hidden></p>
 
       <section id="results" aria-labelledby="results-title" hidden>
         <div class="result-heading">
@@ -69,17 +75,59 @@
         <p id="stale" class="warning" hidden>Inputs have changed since generation. Regenerate to reflect the latest notes.</p>
         <details>
           <summary>Edit draft</summary>
-          <label for="draft">Draft text (headings use #, lists use -)</label>
-          <textarea id="draft" rows="18" spellcheck="true"></textarea>
+          <sp-field-label for="draft">Draft text (headings use #, lists use -)</sp-field-label>
+          <sp-textfield id="draft" multiline rows="18" label="Draft text (headings use #, lists use -)"></sp-textfield>
         </details>
         <article id="preview" class="preview" aria-label="Acceptance criteria preview"></article>
         <div class="actions">
-          <button id="insert" type="button" disabled>Insert into DA document</button>
-          <button id="copy" class="secondary" type="button">Copy text</button>
-          <button id="download" class="secondary" type="button">Download .md</button>
+          <sp-button id="insert" variant="accent" type="button" disabled>Insert into DA document</sp-button>
+          <sp-button id="copy" variant="secondary" type="button">Copy text</sp-button>
+          <sp-button id="download" variant="secondary" type="button">Download .md</sp-button>
         </div>
       </section>
-      <footer>Development prototype. Your key and draft are lost when this page closes. Use a server-side proxy before production.</footer>
+      <sp-divider size="s"></sp-divider>
+      <section id="jira" aria-labelledby="jira-title">
+        <p class="eyebrow">OPTIONAL / JIRA HANDOFF</p>
+        <h2 id="jira-title" tabindex="-1">Create a Jira issue</h2>
+        <p>Send your reviewed draft to <a href="https://vjyramesh.atlassian.net" target="_blank" rel="noopener noreferrer">vjyramesh.atlassian.net</a> as one issue. This does not send your original file to Jira.</p>
+        <p id="jira-connection-summary" class="connection" role="status">Not connected. Open the Jira settings gear to configure the connection.</p>
+        <sp-field-label for="jira-project">Jira project key</sp-field-label>
+        <sp-textfield id="jira-project" label="Jira project key" placeholder="For example: WEB" pattern="[A-Z][A-Z0-9_]*" required></sp-textfield>
+        <sp-field-label for="jira-type">Issue type</sp-field-label>
+        <sp-textfield id="jira-type" label="Issue type" placeholder="For example: Task or Story" required></sp-textfield>
+        <sp-field-label for="jira-summary">Issue summary</sp-field-label>
+        <sp-textfield id="jira-summary" label="Issue summary" maxlength="255" required></sp-textfield>
+        <p class="hint">Use a project key and issue type available on your site. The entire edited draft above becomes the issue description, not a custom acceptance-criteria field. Projects requiring additional custom fields may reject creation.</p>
+        <sp-checkbox id="jira-consent">I reviewed the draft and confirm creating one issue in the project above on vjyramesh.atlassian.net.</sp-checkbox>
+        <div class="actions">
+          <sp-button id="jira-create" variant="accent" type="button" disabled>Create Jira issue</sp-button>
+        </div>
+        <p id="jira-result" role="status"></p>
+        <sp-checkbox id="jira-unlock" hidden>I checked Jira for duplicates and want to allow another creation.</sp-checkbox>
+      </section>
+      </div>
+
+      <section id="settings-view" aria-labelledby="settings-title" hidden>
+        <sp-button id="settings-back" variant="secondary" type="button">Back to ticket creation</sp-button>
+        <h2 id="settings-title" tabindex="-1">Jira settings</h2>
+        <p>Configure your Jira connection here, then go back to create a ticket. Switching views keeps your connection and draft in this page's memory.</p>
+        <details class="settings" open>
+          <summary>Atlassian MCP connection <span>Development only</span></summary>
+          <p class="hint">Official server: <code>https://mcp.atlassian.com/v2/mcp</code></p>
+          <sp-field-label for="jira-email">Atlassian email</sp-field-label>
+          <sp-textfield id="jira-email" type="email" autocomplete="off" label="Atlassian email" required></sp-textfield>
+          <sp-field-label for="jira-token">Scoped MCP API token</sp-field-label>
+          <sp-textfield id="jira-token" type="password" autocomplete="off" label="Scoped MCP API token" required></sp-textfield>
+          <p class="hint">Held only in page memory. Your admin must enable MCP token authentication. <a href="https://support.atlassian.com/atlassian-ai-gateway/docs/configure-authentication-via-api-token/" target="_blank" rel="noopener noreferrer">Create a scoped MCP token</a>. Never use your account password.</p>
+          <div class="actions">
+            <sp-button id="jira-connect" variant="primary" type="button">Connect and test Jira</sp-button>
+            <sp-button id="jira-disconnect" variant="secondary" type="button" disabled>Disconnect and clear Jira credentials</sp-button>
+          </div>
+          <p id="jira-status" role="status">Not connected.</p>
+        </details>
+      </section>
+      <footer>Development prototype. Keys and drafts stay only in this page's memory. Clear all disconnects Jira too. Use OAuth and approved credential handling before production.</footer>
     </main>
+    </sp-theme>
   </body>
 </html>

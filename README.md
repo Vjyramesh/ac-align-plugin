@@ -3,6 +3,11 @@
 A DA.live library plugin that uses Google Gemini to turn meeting notes into
 component/block details, implementation tasks with acceptance criteria, viewport
 requirements, design details, and open questions.
+The build-free interface uses Adobe Spectrum Web Components (not React Spectrum),
+loaded as browser ES modules from esm.sh.
+The loader explicitly registers Spectrum's core theme alongside the light color
+and medium scale fragments. The surrounding layout uses Spectrum typography,
+spacing, and color tokens so native file upload and plugin panels match the controls.
 
 ## Plugin development
 
@@ -13,12 +18,17 @@ any local static server for standalone testing.
 1. Open `http://localhost:3000/tools/acgen/index.html` when using the AEM CLI.
 2. Enter a development Gemini API key and a model ID available to that key
    (the editable initial value is `gemini-2.5-flash`; change it if unavailable).
-3. Paste meeting notes and optional design/viewport context. Design links are
-   references only: the plugin does not fetch links or inspect design files.
+3. Upload one PDF or Word (`.docx`) meeting-notes file, up to 10 MiB.
+   Include design and viewport context in the document. PDFs are sent directly
+   to Gemini, including embedded visuals; use a model that supports PDF input.
+   Word text is extracted locally with the pinned, integrity-checked Mammoth
+   browser reader loaded from jsDelivr. Word images are not included, and extracted
+   text is limited to 60,000 characters. Legacy `.doc` files are not supported.
+   The plugin does not fetch design links.
 4. Confirm permission to send that input to Google and generate a draft.
 5. Review the preview, edit the draft if needed, and copy or download it.
-   Inside the DA library, you can also import the selected document text and
-   insert the reviewed draft at the editor cursor. Input changes mark the draft
+   Inside the DA library, insert the reviewed draft at the editor cursor.
+   File or title/model changes mark the draft
    as stale and disable insertion until regenerated.
 
 Missing requirements are recorded as open questions/TBDs rather than invented
@@ -44,11 +54,14 @@ mode, use copy/download; document insertion requires the editor library host.
 
 ### Development-only credentials and data
 
-The API key, notes, and draft are held only in the current page; they are not
+The API key, selected file, and draft are held only in the current page; they are not
 stored in local/session storage or committed. **Clear all** clears them. Requests
 go directly to Google's Gemini REST API over HTTPS, using `x-goog-api-key`
 rather than a URL parameter. DA authentication tokens are never sent to Google.
-Only the entered title, notes, and design context are sent, after explicit consent.
+Only the entered title and selected file's content are sent, after explicit consent.
+PDF bytes are sent inline, not uploaded through Google's persistent Files API.
+For Word files, only extracted text is sent; parsing happens in the browser,
+not on jsDelivr. Selecting a file alone does not send its contents to Gemini.
 Do not use confidential/personal information or a production API key.
 
 A browser API key is visible in developer tools and cannot be kept secret.
@@ -57,10 +70,59 @@ and revoke it after testing. Review Google's applicable data-handling terms.
 Before production, replace the direct request with an authenticated server-side
 proxy, secret management, authorization, rate limits, and approved data policies.
 
+### Jira MCP connection in the plugin
+
+The optional Jira panel connects directly to Atlassian's official Streamable HTTP
+MCP server, `https://mcp.atlassian.com/v2/mcp?tools=all`, using the browser MCP SDK.
+The `tools=all` option exposes paginated tool definitions so the plugin can inspect
+the creation schema. It is not a VS Code-only MCP configuration.
+
+1. Ask your Atlassian admin to enable **API token authentication** for the
+   Atlassian MCP server. Your account must have access to
+   `https://vjyramesh.atlassian.net` and permission to create issues.
+2. Follow Atlassian's [scoped MCP token setup guide](https://support.atlassian.com/atlassian-ai-gateway/docs/configure-authentication-via-api-token/).
+   Grant the MCP Jira read/write scopes needed by `createJiraIssue`
+   (`read:jira:agent-interface` and `write:jira:agent-interface`) and site discovery
+   as directed by Atlassian. Do not enter your account password.
+3. Click the **Jira settings gear** at the top of the plugin. Enter your Atlassian
+   email and scoped token in **Atlassian MCP connection**, then click **Connect
+   and test Jira**. This only discovers tools and verifies access to the configured
+   site; it does not create an issue. Connection errors remain visible in Settings.
+4. Click **Back to ticket creation** to return to the main view. The connection,
+   selected file, draft, and issue fields are preserved when switching views.
+   Generate and review your criteria. Enter an existing Jira **project key**,
+   an available **issue type** (for example Task or Story), and a summary.
+   The plugin does not assume which project or issue types exist on your site.
+5. Confirm the destination and draft, then click **Create Jira issue**.
+   The edited draft becomes the description of **one** issue. It does not create
+   subtasks, update existing issues, upload the original PDF/Word file, or populate
+   custom acceptance-criteria fields.
+6. Follow the returned issue link. Within the current page session, creation is locked after a write attempt,
+   including failures where the outcome is uncertain. Check Jira for duplicates
+   before explicitly allowing another creation. No automatic write retry is made.
+
+The plugin checks the server-advertised schema and reports unsupported required
+fields rather than silently dropping them. Jira project-specific required fields
+may still cause rejection. Drafts sent to Jira are limited to 32,000 characters.
+
+Jira credentials are held only in page memory, never saved to browser storage or
+sent to Gemini or DA. The token field clears after connection; the connection
+holds its authorization header in memory until disconnected. **Disconnect and
+clear Jira credentials** and **Clear all** remove the local connection. They do
+not revoke the token on Atlassian; revoke development tokens after testing.
+Never paste credentials into source code or chat. This direct-token mode is for
+development only. Use OAuth and approved credential handling for production.
+
+Allow access to `esm.sh` (Spectrum and MCP modules), `cdn.jsdelivr.net` (Word
+reader), and `mcp.atlassian.com` in your development network/CSP. These browser
+libraries execute within the plugin; use only approved dependencies and
+non-sensitive development data. Atlassian's browser CORS, network/IP policies,
+MCP scopes, and admin permissions must permit the connection.
+
 ### Plugin validation
 
 ```sh
-node --test test/acgen.test.cjs
+node --test test/acgen.test.cjs test/acgen-jira.test.cjs
 npx eslint "tools/acgen/*.js"
 npx stylelint "tools/acgen/*.css"
 ```
