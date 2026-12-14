@@ -24,6 +24,7 @@ const workspaces = {
 
 function showWorkspace(name, focus = true) {
   if (request || jiraBusy) return;
+  get('issue-dialog').close();
   document.querySelectorAll('.workspace-view').forEach((view) => {
     view.hidden = view.id !== `${name}-view`;
   });
@@ -42,6 +43,14 @@ function showWorkspace(name, focus = true) {
 
 document.querySelectorAll('[data-workspace]').forEach((button) => {
   button.addEventListener('click', () => showWorkspace(button.dataset.workspace));
+});
+
+get('issue-close').addEventListener('click', () => get('issue-dialog').close());
+get('issue-dialog').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    get('issue-dialog').close();
+  }
 });
 
 const sampleIssues = {
@@ -84,6 +93,8 @@ document.querySelectorAll('[data-sample-issue]').forEach((button) => {
       return item;
     }));
     document.querySelector('[data-selected-ticket]').textContent = `${issue.key.split(' / ')[0]} / ${issue.title}`;
+    get('issue-dialog').showModal();
+    get('issue-detail-title').focus();
   });
 });
 

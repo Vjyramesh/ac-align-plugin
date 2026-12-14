@@ -15,8 +15,12 @@ The plugin has a desktop sidebar and compact navigation on smaller screens:
 
 - **Create AC** retains the working PDF/Word upload, Gemini generation, review,
   and single Jira issue creation flow.
-- **Jira work items** previews a selectable sample ticket list and details panel,
-  including the future edit/update entry point.
+- **Jira work items** starts with a full-width sample ticket list. Selecting a
+  ticket opens a scrollable details modal over the list, with **Verify acceptance
+  criteria** as the only ticket action. **Close** or Escape dismisses the modal
+  and returns focus to the selected ticket without losing the list position.
+  Verify closes the modal and opens verification with the selected ticket;
+  **Choose sample ticket** returns to the list.
 - **AC verification** previews page selection, a score out of 100, criterion-level
   findings, and a future action to send findings to Jira.
 - **Page quality** previews Lighthouse categories, SEO, a proposed target of 90,

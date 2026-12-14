@@ -317,11 +317,31 @@
   opacity: 1;
 }
 
-.acgen .issue-layout {
-  display: grid;
-  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr);
-  gap: 20px;
-  align-items: start;
+.acgen:has(.issue-dialog[open]) {
+  overflow: hidden;
+}
+
+.acgen .issue-dialog {
+  width: min(720px, calc(100% - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--spectrum-gray-300, #dadada);
+  border-radius: var(--spectrum-corner-radius-200, 8px);
+  background: var(--spectrum-gray-50, #fff);
+  color: inherit;
+  font: inherit;
+  box-shadow: 0 8px 40px rgb(0 0 0 / 20%);
+}
+
+.acgen .issue-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.acgen .issue-dialog .issue-detail {
+  margin: 0;
+  border: 0;
 }
 
 .acgen .issue-list {
@@ -678,7 +698,6 @@
 }
 
 @media (width <= 1100px) {
-  .acgen .issue-layout,
   .acgen .verification-report {
     grid-template-columns: minmax(0, 1fr);
   }

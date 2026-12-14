@@ -123,37 +123,39 @@
       </section>
 
       <section id="work-items-view" class="workspace-view" aria-labelledby="work-items-title" hidden>
-        <div class="preview-notice"><strong>Interactive design preview</strong><p>These are fictional sample tickets, not Jira data. Select one to explore the detail layout. Search, sync, editing, and saving will be connected in a later phase.</p></div>
+        <div class="preview-notice"><strong>Interactive design preview</strong><p>These are fictional sample tickets, not Jira data. Select a ticket to view its details and open the verification preview. Search and sync will be connected in a later phase.</p></div>
+        <div id="issue-list-view">
         <div class="section-heading"><h2 id="work-items-title">Your team's work</h2><sp-button variant="secondary" disabled>Sync from Jira</sp-button></div>
         <div class="filter-bar">
           <div><sp-field-label for="issue-search">Search work items</sp-field-label><sp-textfield id="issue-search" placeholder="Search by key, title, or assignee" label="Search work items (preview)" disabled></sp-textfield></div>
           <div><label for="issue-filter">Issue type</label><select id="issue-filter" disabled><option>All stories &amp; tasks</option></select></div>
         </div>
-        <div class="issue-layout">
           <section class="panel issue-list" aria-label="Sample Jira tickets">
             <div class="list-heading"><strong>Sample work items</strong><span class="badge">3 examples</span></div>
-            <button type="button" class="issue-row" data-sample-issue="hero" aria-pressed="true"><span class="issue-meta">DEMO-101 <span class="status-chip">In progress</span></span><strong>Build the product hero</strong><span>Story / Website / Unassigned</span></button>
-            <button type="button" class="issue-row" data-sample-issue="navigation" aria-pressed="false"><span class="issue-meta">DEMO-102 <span class="status-chip">To do</span></span><strong>Improve mobile navigation</strong><span>Task / Website / Unassigned</span></button>
-            <button type="button" class="issue-row" data-sample-issue="seo" aria-pressed="false"><span class="issue-meta">DEMO-103 <span class="status-chip">In review</span></span><strong>Complete page metadata</strong><span>Task / Website / Unassigned</span></button>
+            <button type="button" class="issue-row" data-sample-issue="hero" aria-controls="issue-dialog" aria-haspopup="dialog" aria-pressed="false"><span class="issue-meta">DEMO-101 <span class="status-chip">In progress</span></span><strong>Build the product hero</strong><span>Story / Website / Unassigned</span></button>
+            <button type="button" class="issue-row" data-sample-issue="navigation" aria-controls="issue-dialog" aria-haspopup="dialog" aria-pressed="false"><span class="issue-meta">DEMO-102 <span class="status-chip">To do</span></span><strong>Improve mobile navigation</strong><span>Task / Website / Unassigned</span></button>
+            <button type="button" class="issue-row" data-sample-issue="seo" aria-controls="issue-dialog" aria-haspopup="dialog" aria-pressed="false"><span class="issue-meta">DEMO-103 <span class="status-chip">In review</span></span><strong>Complete page metadata</strong><span>Task / Website / Unassigned</span></button>
             <p class="hint list-footnote">Sample data only / No live sync</p>
           </section>
-          <article class="panel issue-detail" aria-labelledby="issue-detail-title">
-            <div class="section-heading"><span id="detail-key" class="eyebrow">DEMO-101 / STORY</span><span class="badge">Sample ticket</span></div>
-            <h3 id="issue-detail-title" aria-live="polite">Build the product hero</h3>
+        </div>
+        <dialog id="issue-dialog" class="issue-dialog" aria-labelledby="issue-detail-title">
+          <article id="issue-detail" class="panel issue-detail" aria-labelledby="issue-detail-title">
+            <div class="section-heading"><span id="detail-key" class="eyebrow">DEMO-101 / STORY</span><span class="badge">Sample ticket</span><sp-button id="issue-close" variant="secondary" type="button" label="Close ticket details">Close</sp-button></div>
+            <h3 id="issue-detail-title" tabindex="-1">Build the product hero</h3>
             <dl class="issue-properties"><div><dt>Status</dt><dd id="detail-status">In progress</dd></div><div><dt>Assignee</dt><dd>Unassigned</dd></div><div><dt>Source</dt><dd>Design sample</dd></div><div><dt>Last synced</dt><dd>Not connected</dd></div></dl>
             <h4>Description</h4><p id="detail-description">Create a responsive product hero with a clear title, image, and primary call to action.</p>
             <h4>Acceptance criteria</h4><ul id="detail-criteria"><li>The title and primary action are visible.</li><li>The primary action opens the agreed destination.</li><li>The layout fits mobile, tablet, and desktop.</li><li>The image has meaningful alternative text.</li></ul>
-            <div class="actions"><sp-button variant="secondary" disabled>Edit ticket</sp-button><sp-button variant="accent" data-workspace="verification">Preview AC verification</sp-button></div>
-            <p class="hint">Planned: fetch the latest ticket before editing, show changes, then confirm an update. Nothing here writes to Jira.</p>
+            <div class="actions"><sp-button variant="accent" data-workspace="verification">Verify acceptance criteria</sp-button></div>
+            <p class="hint">Opens the verification design preview. No checks are run and nothing is written to Jira.</p>
           </article>
-        </div>
+        </dialog>
       </section>
 
       <section id="verification-view" class="workspace-view" aria-labelledby="verification-title" hidden>
         <div class="preview-notice"><strong>Verification report / design sample</strong><p>No page has been inspected. The score and findings below illustrate the report layout, not actual test results.</p></div>
         <div class="section-heading"><h2 id="verification-title">Check the page against the ticket</h2><sp-button variant="secondary" data-workspace="work-items">Choose sample ticket</sp-button></div>
         <div class="panel">
-          <div class="verification-context"><div><p class="eyebrow">SELECTED SAMPLE TICKET</p><strong data-selected-ticket>DEMO-101 / Build the product hero</strong></div><span class="badge">Not synced</span></div>
+          <div class="verification-context"><div><p class="eyebrow">SELECTED SAMPLE TICKET</p><strong data-selected-ticket>No ticket selected. Choose a sample ticket from Jira work items.</strong></div><span class="badge">Not synced</span></div>
           <sp-field-label for="verification-page">Page to verify</sp-field-label><sp-textfield id="verification-page" label="Page to verify (preview)" placeholder="Select a DA page or enter its published URL" disabled></sp-textfield>
           <div class="actions"><sp-button variant="accent" disabled>Verify acceptance criteria</sp-button><span class="hint">Page selection and verification are not connected yet.</span></div>
         </div>
