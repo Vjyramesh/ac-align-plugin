@@ -11,11 +11,12 @@ let fileRevision = 0;
 let jiraConnection;
 let jiraBusy = false;
 let jiraAttempted = false;
-let activeWorkspace = 'ticket';
-let settingsReturnWorkspace = 'ticket';
+let activeWorkspace = 'overview';
+let settingsReturnWorkspace = 'overview';
+let settingsReturnToCreation = false;
 
 const workspaces = {
-  ticket: ['Create acceptance criteria', 'Turn meeting notes into reviewed acceptance criteria and a Jira ticket.', 'CREATE AC'],
+  overview: ['Delivery overview', 'See sprint or project progress, then turn the next meeting decision into action.', 'OVERVIEW'],
   'work-items': ['Jira work items', 'A shared place to view, review, and eventually update stories and tasks.', 'JIRA WORK ITEMS'],
   verification: ['AC verification', 'Compare a ticket with a selected page and review criterion-level evidence.', 'AC VERIFICATION'],
   quality: ['Page quality', 'Review Lighthouse and SEO health, then prioritize improvements.', 'PAGE QUALITY'],
@@ -25,6 +26,7 @@ const workspaces = {
 function showWorkspace(name, focus = true) {
   if (request || jiraBusy) return;
   get('issue-dialog').close();
+  get('create-dialog').close();
   document.querySelectorAll('.workspace-view').forEach((view) => {
     view.hidden = view.id !== `${name}-view`;
   });
@@ -51,6 +53,60 @@ get('issue-dialog').addEventListener('keydown', (event) => {
     event.preventDefault();
     get('issue-dialog').close();
   }
+});
+
+function openCreation() {
+  if (request || jiraBusy) return;
+  get('creation-messages').append(get('error'));
+  get('create-dialog').showModal();
+  get('create-title').focus();
+}
+
+get('open-create').addEventListener('click', openCreation);
+get('create-close').addEventListener('click', () => get('create-dialog').close());
+get('create-dialog').addEventListener('close', () => {
+  if (!get('create-dialog').open) get('workspace-messages').append(get('error'));
+});
+get('create-dialog').addEventListener('cancel', (event) => {
+  if (request || jiraBusy) event.preventDefault();
+});
+get('create-dialog').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    if (!request && !jiraBusy) get('create-dialog').close();
+  }
+});
+
+const sampleProgress = {
+  'sprint-24': {
+    title: 'Sprint 24', total: 24, done: 15, active: 6, todo: 3, blocked: 2,
+  },
+  'sprint-25': {
+    title: 'Sprint 25', total: 18, done: 6, active: 8, todo: 4, blocked: 3,
+  },
+  project: {
+    title: 'Website redesign', total: 80, done: 42, active: 22, todo: 16, blocked: 5,
+  },
+};
+
+function updateOverview() {
+  const projectScope = get('dashboard-scope').value === 'project';
+  const progress = sampleProgress[projectScope ? 'project' : get('dashboard-sprint').value];
+  const metrics = { ...progress, percent: `${Math.round((progress.done / progress.total) * 100)}%` };
+  document.querySelectorAll('[data-progress-metric]').forEach((metric) => {
+    metric.textContent = metrics[metric.dataset.progressMetric];
+  });
+  get('dashboard-scope-label').textContent = projectScope ? 'PROJECT OVERVIEW' : 'SPRINT OVERVIEW';
+  get('dashboard-scope-title').textContent = progress.title;
+  get('dashboard-sprint-field').hidden = projectScope;
+  get('dashboard-progress').max = progress.total;
+  get('dashboard-progress').value = progress.done;
+  get('dashboard-progress-summary').textContent = `${progress.done} of ${progress.total} work items completed`;
+  get('dashboard-blockers').textContent = `${progress.blocked} blocked work items`;
+}
+
+['dashboard-scope', 'dashboard-sprint'].forEach((id) => {
+  get(id).addEventListener('change', updateOverview);
 });
 
 const sampleIssues = {
@@ -113,12 +169,17 @@ function showSettings(show) {
   if (request || jiraBusy) return;
   if (show) {
     if (activeWorkspace !== 'settings') settingsReturnWorkspace = activeWorkspace;
-    get('settings-back').textContent = settingsReturnWorkspace === 'ticket'
-      ? 'Back to ticket creation' : `Back to ${workspaces[settingsReturnWorkspace][2].toLowerCase()}`;
+    settingsReturnToCreation = get('create-dialog').open;
+    get('settings-back').textContent = settingsReturnToCreation
+      ? 'Back to AC creation' : `Back to ${workspaces[settingsReturnWorkspace][2].toLowerCase()}`;
   }
   showWorkspace(show ? 'settings' : settingsReturnWorkspace, false);
   if (show) get('settings-title').focus();
-  else get(settingsReturnWorkspace === 'ticket' ? 'jira-title' : 'workspace-title').focus();
+  else if (settingsReturnToCreation) {
+    openCreation();
+    get('jira-title').focus();
+    settingsReturnToCreation = false;
+  } else get('workspace-title').focus();
 }
 
 function setJiraStatus(message) {
@@ -127,6 +188,8 @@ function setJiraStatus(message) {
 }
 
 get('open-settings').addEventListener('click', () => showSettings(true));
+get('configure-overview').addEventListener('click', () => showSettings(true));
+get('create-settings').addEventListener('click', () => showSettings(true));
 get('settings-back').addEventListener('click', () => showSettings(false));
 
 function currentInputs() {
@@ -158,6 +221,9 @@ function setBusy() {
   get('draft').disabled = busy;
   get('open-settings').disabled = busy;
   get('settings-back').disabled = busy;
+  ['open-create', 'create-close', 'create-settings', 'configure-overview'].forEach((id) => {
+    get(id).disabled = busy;
+  });
   document.querySelectorAll('[data-workspace], [data-sample-issue]').forEach((button) => {
     button.disabled = busy;
   });
@@ -473,6 +539,7 @@ async function init() {
       .map((field) => field.updateComplete));
     get('loading').hidden = true;
     get('app').inert = false;
+    updateOverview();
     setBusy();
     connectToDA();
   } catch {

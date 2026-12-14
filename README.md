@@ -13,8 +13,16 @@ spacing, and color tokens so native file upload and plugin panels match the cont
 
 The plugin has a desktop sidebar and compact navigation on smaller screens:
 
-- **Create AC** retains the working PDF/Word upload, Gemini generation, review,
-  and single Jira issue creation flow.
+- **Overview** is the initial screen, showing sample issue completion, active
+  work, blockers, and next actions. In **Settings > Overview scope**, choose
+  the sample project and either the entire project or a sample sprint.
+  Changes apply immediately and remain in page memory only. Progress is based
+  on issue counts, not story points; no live Jira progress is fetched.
+- **Create AC & Jira ticket** on Overview opens the existing PDF/Word upload,
+  Gemini generation, draft review, and single Jira issue creation flow in a
+  scrollable modal. Close or Escape preserves the draft. Closing is disabled
+  while processing; generation can still be cancelled using Cancel.
+  **Jira connection settings** opens Settings and Back returns to the modal.
 - **Jira work items** starts with a full-width sample ticket list. Selecting a
   ticket opens a scrollable details modal over the list, with **Verify acceptance
   criteria** as the only ticket action. **Close** or Escape dismisses the modal
@@ -28,8 +36,9 @@ The plugin has a desktop sidebar and compact navigation on smaller screens:
 - The **settings gear** opens the existing Jira connection controls. Back returns
   to the workspace you came from; navigating does not clear the current draft.
 
-Only navigation and sample ticket selection are interactive in the new preview
-screens. Tickets are fictional, scores/findings are illustrative, and unavailable
+Navigation, overview scope configuration, and sample ticket selection are
+interactive in the new preview screens. Tickets and progress are fictional,
+scores/findings are illustrative, and unavailable
 actions are disabled. They do not fetch or update Jira tickets, select/inspect a
 DA page, run Lighthouse, or calculate scores. Verification's fixed example report
 is independent of the selected sample ticket. No new remote integrations or data
@@ -43,6 +52,8 @@ runtime dependency installation. Serve the repository with the AEM CLI below, or
 any local static server for standalone testing.
 
 1. Open `http://localhost:3000/tools/acgen/index.html` when using the AEM CLI.
+   The plugin opens on Overview; click **Create AC & Jira ticket** to open
+   the creation workflow.
 2. Enter a development Gemini API key and a model ID available to that key
    (the editable initial value is `gemini-2.5-flash`; change it if unavailable).
 3. Upload one PDF or Word (`.docx`) meeting-notes file, up to 10 MiB.
@@ -111,11 +122,13 @@ the creation schema. It is not a VS Code-only MCP configuration.
    Grant the MCP Jira read/write scopes needed by `createJiraIssue`
    (`read:jira:agent-interface` and `write:jira:agent-interface`) and site discovery
    as directed by Atlassian. Do not enter your account password.
-3. Click the **Jira settings gear** at the top of the plugin. Enter your Atlassian
+3. Click the **workspace settings gear** at the top of the plugin (or **Jira
+   connection settings** inside the creation modal). Enter your Atlassian
    email and scoped token in **Atlassian MCP connection**, then click **Connect
    and test Jira**. This only discovers tools and verifies access to the configured
    site; it does not create an issue. Connection errors remain visible in Settings.
-4. Click **Back to ticket creation** to return to the main view. The connection,
+4. Click **Back to AC creation** when opened from the creation modal, or return
+   to Overview and click **Create AC & Jira ticket**. The connection,
    selected file, draft, and issue fields are preserved when switching views.
    Generate and review your criteria. Enter an existing Jira **project key**,
    an available **issue type** (for example Task or Story), and a summary.

@@ -19,7 +19,7 @@
         <div class="workspace-brand"><span class="brand-mark" aria-hidden="true">AC</span><div><strong>Acceptance Studio</strong><small>DA.live workspace</small></div></div>
         <p class="eyebrow nav-heading">DELIVERY WORKFLOW</p>
         <nav class="workspace-nav" aria-label="Workspace">
-          <button type="button" data-workspace="ticket" aria-controls="ticket-view" aria-current="page"><span class="nav-number" aria-hidden="true">01</span><span>Create AC<small>Notes to Jira</small></span></button>
+          <button type="button" data-workspace="overview" aria-controls="overview-view" aria-current="page"><span class="nav-number" aria-hidden="true">01</span><span>Overview<small>Sprint &amp; project progress</small></span></button>
           <button type="button" data-workspace="work-items" aria-controls="work-items-view"><span class="nav-number" aria-hidden="true">02</span><span>Jira work items<small>Stories, tasks &amp; updates</small></span></button>
           <button type="button" data-workspace="verification" aria-controls="verification-view"><span class="nav-number" aria-hidden="true">03</span><span>AC verification<small>Requirements vs. page</small></span></button>
           <button type="button" data-workspace="quality" aria-controls="quality-view"><span class="nav-number" aria-hidden="true">04</span><span>Page quality<small>Lighthouse &amp; SEO</small></span></button>
@@ -28,23 +28,59 @@
       </aside>
       <main class="workspace-main">
       <header class="workspace-header">
-        <p id="workspace-eyebrow" class="eyebrow">WORKSPACE / CREATE AC</p>
+        <p id="workspace-eyebrow" class="eyebrow">WORKSPACE / OVERVIEW</p>
         <div class="page-heading">
-          <h1 id="workspace-title" tabindex="-1">Create acceptance criteria</h1>
-          <sp-button id="open-settings" variant="secondary" type="button" icon-only label="Jira settings" title="Jira settings" aria-controls="settings-view" aria-expanded="false">
+          <h1 id="workspace-title" tabindex="-1">Delivery overview</h1>
+          <sp-button id="open-settings" variant="secondary" type="button" icon-only label="Workspace settings" title="Workspace settings" aria-controls="settings-view" aria-expanded="false">
             <svg slot="icon" viewBox="0 0 24 25" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
               <path d="M10 3h4l.5 2.5 2 1.2L19 6l2 3.5-2 1.8v2.4l2 1.8-2 3.5-2.5-.7-2 1.2L14 22h-4l-.5-2.5-2-1.2L5 19l-2-3.5 2-1.8v-2.4L3 9.5 5 6l2.5.7 2-1.2Z"></path>
               <circle cx="12" cy="12.5" r="3"></circle>
             </svg>
           </sp-button>
         </div>
-        <p id="workspace-description">Turn meeting notes into reviewed acceptance criteria and a Jira ticket.</p>
+        <p id="workspace-description">See sprint or project progress, then turn the next meeting decision into action.</p>
         <p id="connection" class="connection" role="status">Standalone mode. Copy or download your results.</p>
       </header>
 
-      <p id="error" class="error" role="alert" hidden></p>
+      <div id="workspace-messages"><p id="error" class="error" role="alert" hidden></p></div>
 
-      <section id="ticket-view" class="workspace-view" aria-label="Create acceptance criteria">
+      <section id="overview-view" class="workspace-view" aria-labelledby="dashboard-scope-title">
+        <div class="preview-notice"><strong>Progress dashboard / design sample</strong><p>All counts and progress below are fictional examples, not live Jira reporting. Change the project/sprint scope in Settings to explore the layout.</p></div>
+        <div class="section-heading">
+          <div><p id="dashboard-scope-label" class="eyebrow">SPRINT OVERVIEW</p><h2 id="dashboard-scope-title" aria-live="polite">Sprint 24</h2><p class="hint">DEMO / Website redesign / Sample data</p></div>
+          <sp-button id="open-create" variant="accent" type="button" aria-haspopup="dialog" aria-controls="create-dialog">Create AC &amp; Jira ticket</sp-button>
+        </div>
+        <div class="quality-metrics" aria-label="Sample delivery progress metrics">
+          <article class="panel metric-card"><p>Issue completion</p><strong data-progress-metric="percent">63%</strong><span class="hint">Example / by issue count</span></article>
+          <article class="panel metric-card"><p>Total work items</p><strong data-progress-metric="total">24</strong><span class="hint">Example / stories &amp; tasks</span></article>
+          <article class="panel metric-card"><p>In progress</p><strong data-progress-metric="active">6</strong><span class="hint">Example / active items</span></article>
+          <article class="panel metric-card"><p>Blocked</p><strong data-progress-metric="blocked">2</strong><span class="status-chip attention">Example / needs attention</span></article>
+        </div>
+        <div class="dashboard-panels">
+          <section class="panel" aria-labelledby="delivery-progress-title">
+            <div class="section-heading"><h3 id="delivery-progress-title">Delivery progress</h3><span class="badge">Sample counts</span></div>
+            <p id="dashboard-progress-summary">15 of 24 work items completed</p>
+            <progress id="dashboard-progress" value="15" max="24" aria-label="Example work item completion" aria-describedby="dashboard-progress-summary"></progress>
+            <dl class="progress-breakdown"><div><dt>Done</dt><dd data-progress-metric="done">15</dd></div><div><dt>In progress</dt><dd data-progress-metric="active">6</dd></div><div><dt>To do</dt><dd data-progress-metric="todo">3</dd></div></dl>
+            <p class="hint">Completion is based on issue count, not story points. Blocked items are included in incomplete work, not added to the total.</p>
+            <div class="actions"><sp-button variant="secondary" data-workspace="work-items">View work items</sp-button><sp-button id="configure-overview" variant="secondary" type="button">Configure overview</sp-button></div>
+          </section>
+          <section class="panel" aria-labelledby="delivery-attention-title">
+            <p class="eyebrow">NEXT ACTIONS</p><h3 id="delivery-attention-title">Keep delivery moving</h3>
+            <ul class="dashboard-attention">
+              <li><strong id="dashboard-blockers">2 blocked work items</strong><p>Example: review dependencies with the team before the next handoff.</p></li>
+              <li><strong>Acceptance criteria verification</strong><p>No live verification has run. Open a sample ticket to explore the review flow.</p></li>
+              <li><strong>Page quality checks</strong><p>No live audit has run. Preview Lighthouse and SEO recommendations in Page quality.</p></li>
+            </ul>
+          </section>
+        </div>
+      </section>
+
+      <dialog id="create-dialog" class="workspace-dialog creation-dialog" aria-labelledby="create-title">
+      <div class="creation-content">
+      <div class="section-heading creation-heading"><div><p class="eyebrow">NOTES TO JIRA</p><h2 id="create-title" tabindex="-1">Create AC &amp; Jira ticket</h2></div><sp-button id="create-close" variant="secondary" type="button" label="Close AC creation">Close</sp-button></div>
+      <div id="creation-messages"></div>
+      <section id="ticket-view" aria-label="Create acceptance criteria">
       <ol class="workflow-steps" aria-label="Creation workflow"><li><span>1</span> Upload notes</li><li><span>2</span> Review AC</li><li><span>3</span> Create ticket</li></ol>
       <form id="generate-form">
         <div class="section-heading"><div><p class="eyebrow">01 / INPUT</p><h2>Start with your meeting notes</h2></div><span class="badge">Available now</span></div>
@@ -106,6 +142,7 @@
         <h2 id="jira-title" tabindex="-1">Create a Jira issue</h2>
         <p>Send your reviewed draft to <a href="https://vjyramesh.atlassian.net" target="_blank" rel="noopener noreferrer">vjyramesh.atlassian.net</a> as one issue. This does not send your original file to Jira.</p>
         <p id="jira-connection-summary" class="connection" role="status">Not connected. Open the Jira settings gear to configure the connection.</p>
+        <sp-button id="create-settings" variant="secondary" type="button">Jira connection settings</sp-button>
         <sp-field-label for="jira-project">Jira project key</sp-field-label>
         <sp-textfield id="jira-project" label="Jira project key" placeholder="For example: WEB" pattern="[A-Z][A-Z0-9_]*" required></sp-textfield>
         <sp-field-label for="jira-type">Issue type</sp-field-label>
@@ -121,6 +158,8 @@
         <sp-checkbox id="jira-unlock" hidden>I checked Jira for duplicates and want to allow another creation.</sp-checkbox>
       </section>
       </section>
+      </div>
+      </dialog>
 
       <section id="work-items-view" class="workspace-view" aria-labelledby="work-items-title" hidden>
         <div class="preview-notice"><strong>Interactive design preview</strong><p>These are fictional sample tickets, not Jira data. Select a ticket to view its details and open the verification preview. Search and sync will be connected in a later phase.</p></div>
@@ -138,7 +177,7 @@
             <p class="hint list-footnote">Sample data only / No live sync</p>
           </section>
         </div>
-        <dialog id="issue-dialog" class="issue-dialog" aria-labelledby="issue-detail-title">
+        <dialog id="issue-dialog" class="workspace-dialog issue-dialog" aria-labelledby="issue-detail-title">
           <article id="issue-detail" class="panel issue-detail" aria-labelledby="issue-detail-title">
             <div class="section-heading"><span id="detail-key" class="eyebrow">DEMO-101 / STORY</span><span class="badge">Sample ticket</span><sp-button id="issue-close" variant="secondary" type="button" label="Close ticket details">Close</sp-button></div>
             <h3 id="issue-detail-title" tabindex="-1">Build the product hero</h3>
@@ -207,9 +246,17 @@
       </section>
 
       <section id="settings-view" class="workspace-view" aria-labelledby="settings-title" hidden>
-        <sp-button id="settings-back" variant="secondary" type="button">Back to ticket creation</sp-button>
-        <h2 id="settings-title" tabindex="-1">Jira connection settings</h2>
-        <p>Configure your Jira connection here, then return to your workspace. Switching views keeps your connection and draft in this page's memory.</p>
+        <sp-button id="settings-back" variant="secondary" type="button">Back to overview</sp-button>
+        <h2 id="settings-title" tabindex="-1">Dashboard &amp; connection settings</h2>
+        <p>Configure your overview and Jira connection, then return to your workspace. Switching views keeps your connection and draft in this page's memory.</p>
+        <section class="dashboard-settings" aria-labelledby="dashboard-settings-title">
+          <h3 id="dashboard-settings-title">Overview scope</h3>
+          <p class="hint">Design preview: changes apply immediately to sample data only and are kept in page memory. Live project and sprint discovery are not connected.</p>
+          <label for="dashboard-project">Jira project</label><select id="dashboard-project"><option value="DEMO">DEMO / Website redesign (sample)</option></select>
+          <label for="dashboard-scope">Show progress for</label><select id="dashboard-scope"><option value="sprint">Sprint</option><option value="project">Entire project</option></select>
+          <div id="dashboard-sprint-field"><label for="dashboard-sprint">Sprint</label><select id="dashboard-sprint"><option value="sprint-24">Sprint 24 (sample)</option><option value="sprint-25">Sprint 25 (sample)</option></select></div>
+        </section>
+        <sp-divider size="s"></sp-divider>
         <details class="settings" open>
           <summary>Atlassian MCP connection <span>Development only</span></summary>
           <p class="hint">Official server: <code>https://mcp.atlassian.com/v2/mcp</code></p>
