@@ -9,6 +9,29 @@ The loader explicitly registers Spectrum's core theme alongside the light color
 and medium scale fragments. The surrounding layout uses Spectrum typography,
 spacing, and color tokens so native file upload and plugin panels match the controls.
 
+## Workspace layout preview
+
+The plugin has a desktop sidebar and compact navigation on smaller screens:
+
+- **Create AC** retains the working PDF/Word upload, Gemini generation, review,
+  and single Jira issue creation flow.
+- **Jira work items** previews a selectable sample ticket list and details panel,
+  including the future edit/update entry point.
+- **AC verification** previews page selection, a score out of 100, criterion-level
+  findings, and a future action to send findings to Jira.
+- **Page quality** previews Lighthouse categories, SEO, a proposed target of 90,
+  and prioritized recommendations.
+- The **settings gear** opens the existing Jira connection controls. Back returns
+  to the workspace you came from; navigating does not clear the current draft.
+
+Only navigation and sample ticket selection are interactive in the new preview
+screens. Tickets are fictional, scores/findings are illustrative, and unavailable
+actions are disabled. They do not fetch or update Jira tickets, select/inspect a
+DA page, run Lighthouse, or calculate scores. Verification's fixed example report
+is independent of the selected sample ticket. No new remote integrations or data
+persistence are introduced in this design phase. Live ticket updates, scoring
+rules, audit execution, and threshold configuration remain future implementation.
+
 ## Plugin development
 
 The standalone entry point is `/tools/acgen/index.html`. There is no build step or

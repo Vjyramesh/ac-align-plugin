@@ -47,9 +47,10 @@
 }
 
 .acgen main {
-  max-width: 860px;
-  margin: auto;
-  padding: var(--spectrum-spacing-800, 32px) var(--spectrum-spacing-600, 24px);
+  min-width: 0;
+  width: 100%;
+  max-width: 1200px;
+  padding: var(--spectrum-spacing-800, 32px);
 }
 
 .acgen header {
@@ -116,6 +117,434 @@
   border: 1px solid var(--spectrum-gray-300, #dadada);
   border-radius: var(--spectrum-corner-radius-100, 4px);
   background: var(--spectrum-gray-50, #fff);
+}
+
+.acgen summary span,
+.acgen .badge {
+  display: inline-block;
+  margin-left: var(--spectrum-spacing-75, 6px);
+  padding: 2px var(--spectrum-spacing-100, 8px);
+  border-radius: var(--spectrum-corner-radius-100, 4px);
+  background: var(--spectrum-gray-200, #e6e6e6);
+  color: var(--spectrum-gray-800, #222);
+  font-size: var(--spectrum-body-size-xs, 12px);
+  font-weight: 400;
+}
+
+.acgen .workspace-shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.acgen .workspace-sidebar {
+  padding: 28px 16px;
+  border-right: 1px solid var(--spectrum-gray-300, #dadada);
+  background: var(--spectrum-gray-50, #fff);
+}
+
+.acgen .workspace-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 48px;
+}
+
+.acgen .workspace-brand small,
+.acgen .workspace-nav small {
+  display: block;
+  margin-top: 3px;
+  color: var(--spectrum-gray-700, #505050);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.acgen .brand-mark {
+  display: grid;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: var(--spectrum-corner-radius-200, 8px);
+  background: var(--spectrum-accent-color-900, #0265dc);
+  color: var(--spectrum-white, #fff);
+  font-weight: 700;
+}
+
+.acgen .nav-heading {
+  padding-left: 12px;
+  font-size: 10px;
+}
+
+.acgen .workspace-nav {
+  display: grid;
+  gap: 6px;
+}
+
+.acgen .workspace-nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: var(--spectrum-corner-radius-100, 4px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.acgen .workspace-nav button:hover {
+  background: var(--spectrum-gray-100, #f8f8f8);
+}
+
+.acgen .workspace-nav button[aria-current="page"] {
+  background: var(--spectrum-blue-100, #e0f2ff);
+  color: var(--spectrum-blue-1000, #004da3);
+}
+
+.acgen .nav-number {
+  color: var(--spectrum-gray-700, #505050);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.acgen .sidebar-note {
+  margin-top: 56px;
+  padding: 12px;
+  border-top: 1px solid var(--spectrum-gray-300, #dadada);
+  color: var(--spectrum-gray-700, #505050);
+  font-size: 12px;
+}
+
+.acgen .sidebar-note .badge {
+  margin: 8px 0 0;
+}
+
+.acgen .workspace-header {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--spectrum-gray-300, #dadada);
+}
+
+.acgen .workflow-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 24px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.acgen .workflow-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--spectrum-gray-700, #505050);
+  font-size: 12px;
+}
+
+.acgen .workflow-steps span {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid var(--spectrum-gray-400, #b1b1b1);
+  border-radius: 50%;
+}
+
+.acgen .section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.acgen .section-heading h2,
+.acgen .section-heading h3 {
+  margin: 0;
+}
+
+.acgen .panel {
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--spectrum-gray-300, #dadada);
+  border-radius: var(--spectrum-corner-radius-100, 4px);
+  background: var(--spectrum-gray-50, #fff);
+}
+
+.acgen .preview-notice {
+  margin: 24px 0;
+  padding: 16px 20px;
+  border-left: 3px solid var(--spectrum-accent-color-900, #0265dc);
+  background: var(--spectrum-blue-100, #e0f2ff);
+}
+
+.acgen .preview-notice p {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+
+.acgen .filter-bar,
+.acgen .audit-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px;
+  align-items: end;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.acgen .audit-controls {
+  grid-template-columns: minmax(0, 1fr) 120px 100px;
+}
+
+.acgen select {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--spectrum-gray-400, #b1b1b1);
+  border-radius: var(--spectrum-corner-radius-100, 4px);
+  font: inherit;
+}
+
+.acgen select:disabled {
+  background: var(--spectrum-gray-200, #e6e6e6);
+  color: var(--spectrum-gray-700, #505050);
+  opacity: 1;
+}
+
+.acgen .issue-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.acgen .issue-list {
+  padding: 0;
+  overflow: hidden;
+}
+
+.acgen .list-heading,
+.acgen .list-footnote {
+  padding: 16px;
+}
+
+.acgen .issue-row {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 20px 16px;
+  border: 0;
+  border-top: 1px solid var(--spectrum-gray-300, #dadada);
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.acgen .issue-row[aria-pressed="true"] {
+  border-left-color: var(--spectrum-accent-color-900, #0265dc);
+  background: var(--spectrum-blue-100, #e0f2ff);
+}
+
+.acgen .issue-row:hover {
+  background: var(--spectrum-gray-100, #f8f8f8);
+}
+
+.acgen .issue-row > span {
+  color: var(--spectrum-gray-700, #505050);
+  font-size: 12px;
+}
+
+.acgen .issue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.acgen .status-chip {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: var(--spectrum-corner-radius-100, 4px);
+  background: var(--spectrum-gray-100, #f8f8f8);
+  color: var(--spectrum-gray-800, #222);
+  font-size: 11px;
+}
+
+.acgen .issue-properties {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 16px 0;
+  border-block: 1px solid var(--spectrum-gray-300, #dadada);
+}
+
+.acgen .issue-properties dt {
+  margin-bottom: 4px;
+  color: var(--spectrum-gray-700, #505050);
+  font-size: 12px;
+}
+
+.acgen .issue-properties dd {
+  margin: 0;
+}
+
+.acgen .issue-detail li {
+  margin-bottom: 8px;
+}
+
+.acgen .verification-context {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.acgen .verification-report {
+  display: grid;
+  grid-template-columns: minmax(200px, 0.65fr) minmax(0, 1.35fr);
+  gap: 20px;
+  align-items: start;
+  margin: 20px 0;
+}
+
+.acgen .score-summary {
+  text-align: center;
+}
+
+.acgen .score-ring {
+  display: grid;
+  width: 144px;
+  height: 144px;
+  margin: 24px auto;
+  place-items: center;
+  border: 10px solid var(--spectrum-gray-200, #e6e6e6);
+  border-top-color: var(--spectrum-orange-800, #cb5d00);
+  border-radius: 50%;
+}
+
+.acgen .score-ring strong,
+.acgen .metric-card strong {
+  display: block;
+  font-size: 40px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.acgen .score-ring small {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.acgen .score-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.acgen .findings-list,
+.acgen .recommendations {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.acgen .findings-list li {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--spectrum-gray-400, #b1b1b1);
+  background: var(--spectrum-gray-100, #f8f8f8);
+}
+
+.acgen .findings-list .finding-attention {
+  border-left-color: var(--spectrum-orange-800, #cb5d00);
+}
+
+.acgen .finding-state {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--spectrum-gray-700, #505050);
+  font-size: 11px;
+}
+
+.acgen .findings-list p,
+.acgen .recommendations p {
+  margin: 4px 0 0;
+  color: var(--spectrum-gray-700, #505050);
+  font-size: 12px;
+}
+
+.acgen .quality-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.acgen .metric-card {
+  padding: 20px;
+}
+
+.acgen .metric-card p {
+  margin-top: 0;
+}
+
+.acgen .metric-card strong {
+  margin: 16px 0;
+  font-size: 36px;
+}
+
+.acgen .metric-card small {
+  margin-left: 4px;
+  color: var(--spectrum-gray-700, #505050);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.acgen .attention {
+  background: var(--spectrum-orange-100, #fff1dd);
+  color: var(--spectrum-gray-800, #222);
+}
+
+.acgen .recommendations li {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: start;
+  padding: 20px 0;
+  border-top: 1px solid var(--spectrum-gray-300, #dadada);
+}
+
+.acgen .recommendations h4 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.acgen .priority-label {
+  color: var(--spectrum-gray-700, #505050);
+  font-size: 12px;
+}
+
+.acgen .workspace-nav button:disabled,
+.acgen .issue-row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.acgen footer {
+  margin-top: 32px;
 }
 
 .acgen fieldset {
@@ -189,18 +618,6 @@
   font-weight: 700;
 }
 
-.acgen summary span,
-.acgen .badge {
-  display: inline-block;
-  margin-left: var(--spectrum-spacing-75, 6px);
-  padding: 2px var(--spectrum-spacing-100, 8px);
-  border-radius: var(--spectrum-corner-radius-100, 4px);
-  background: var(--spectrum-gray-200, #e6e6e6);
-  color: var(--spectrum-gray-800, #222);
-  font-size: var(--spectrum-body-size-xs, 12px);
-  font-weight: 400;
-}
-
 .acgen .result-heading,
 .acgen .actions {
   display: flex;
@@ -260,6 +677,59 @@
   overflow-wrap: anywhere;
 }
 
+@media (width <= 1100px) {
+  .acgen .issue-layout,
+  .acgen .verification-report {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .acgen .quality-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width <= 760px) {
+  .acgen .workspace-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .acgen .workspace-sidebar {
+    padding: 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--spectrum-gray-300, #dadada);
+  }
+
+  .acgen .workspace-brand {
+    margin-bottom: 16px;
+  }
+
+  .acgen .workspace-nav {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .acgen .workspace-nav button {
+    justify-content: center;
+    padding: 10px 6px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .acgen .workspace-nav small,
+  .acgen .nav-number,
+  .acgen .nav-heading,
+  .acgen .sidebar-note {
+    display: none;
+  }
+
+  .acgen .audit-controls {
+    grid-template-columns: minmax(0, 1fr) 100px;
+  }
+
+  .acgen .audit-controls > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (width <= 480px) {
   .acgen main {
     padding: var(--spectrum-spacing-400, 16px);
@@ -268,11 +738,34 @@
   .acgen form,
   .acgen #results,
   .acgen #jira,
-  .acgen #settings-view {
+  .acgen #settings-view,
+  .acgen .panel {
     padding: var(--spectrum-spacing-400, 16px);
+  }
+
+  .acgen .issue-list {
+    padding: 0;
   }
 
   .acgen .actions > sp-button {
     width: 100%;
+  }
+
+  .acgen .filter-bar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .acgen .quality-metrics {
+    gap: 8px;
+  }
+
+  .acgen .recommendations li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .acgen .recommendations .priority-label {
+    grid-column: 1 / -1;
   }
 }

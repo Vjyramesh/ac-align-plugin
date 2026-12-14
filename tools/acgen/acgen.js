@@ -11,6 +11,81 @@ let fileRevision = 0;
 let jiraConnection;
 let jiraBusy = false;
 let jiraAttempted = false;
+let activeWorkspace = 'ticket';
+let settingsReturnWorkspace = 'ticket';
+
+const workspaces = {
+  ticket: ['Create acceptance criteria', 'Turn meeting notes into reviewed acceptance criteria and a Jira ticket.', 'CREATE AC'],
+  'work-items': ['Jira work items', 'A shared place to view, review, and eventually update stories and tasks.', 'JIRA WORK ITEMS'],
+  verification: ['AC verification', 'Compare a ticket with a selected page and review criterion-level evidence.', 'AC VERIFICATION'],
+  quality: ['Page quality', 'Review Lighthouse and SEO health, then prioritize improvements.', 'PAGE QUALITY'],
+  settings: ['Workspace settings', 'Manage the connections that power your delivery workflow.', 'SETTINGS'],
+};
+
+function showWorkspace(name, focus = true) {
+  if (request || jiraBusy) return;
+  document.querySelectorAll('.workspace-view').forEach((view) => {
+    view.hidden = view.id !== `${name}-view`;
+  });
+  document.querySelectorAll('.workspace-nav [data-workspace]').forEach((button) => {
+    if (button.dataset.workspace === name) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  const [title, description, eyebrow] = workspaces[name];
+  get('workspace-title').textContent = title;
+  get('workspace-description').textContent = description;
+  get('workspace-eyebrow').textContent = `WORKSPACE / ${eyebrow}`;
+  get('open-settings').setAttribute('aria-expanded', String(name === 'settings'));
+  activeWorkspace = name;
+  if (focus) get('workspace-title').focus();
+}
+
+document.querySelectorAll('[data-workspace]').forEach((button) => {
+  button.addEventListener('click', () => showWorkspace(button.dataset.workspace));
+});
+
+const sampleIssues = {
+  hero: {
+    key: 'DEMO-101 / STORY',
+    title: 'Build the product hero',
+    status: 'In progress',
+    description: 'Create a responsive product hero with a clear title, image, and primary call to action.',
+    criteria: ['The title and primary action are visible.', 'The primary action opens the agreed destination.', 'The layout fits mobile, tablet, and desktop.', 'The image has meaningful alternative text.'],
+  },
+  navigation: {
+    key: 'DEMO-102 / TASK',
+    title: 'Improve mobile navigation',
+    status: 'To do',
+    description: 'Make the mobile navigation easy to open, explore, and dismiss.',
+    criteria: ['The menu can be opened with a keyboard.', 'The expanded state is announced to assistive technology.', 'Escape closes the menu and restores focus.'],
+  },
+  seo: {
+    key: 'DEMO-103 / TASK',
+    title: 'Complete page metadata',
+    status: 'In review',
+    description: 'Provide clear page metadata for search engines and link previews.',
+    criteria: ['The page has a unique, descriptive title.', 'A relevant meta description is present.', 'The canonical URL points to the intended published page.'],
+  },
+};
+
+document.querySelectorAll('[data-sample-issue]').forEach((button) => {
+  button.addEventListener('click', () => {
+    const issue = sampleIssues[button.dataset.sampleIssue];
+    document.querySelectorAll('[data-sample-issue]').forEach((row) => {
+      row.setAttribute('aria-pressed', String(row === button));
+    });
+    get('detail-key').textContent = issue.key;
+    get('issue-detail-title').textContent = issue.title;
+    get('detail-status').textContent = issue.status;
+    get('detail-description').textContent = issue.description;
+    get('detail-criteria').replaceChildren(...issue.criteria.map((criterion) => {
+      const item = document.createElement('li');
+      item.textContent = criterion;
+      return item;
+    }));
+    document.querySelector('[data-selected-ticket]').textContent = `${issue.key.split(' / ')[0]} / ${issue.title}`;
+  });
+});
 
 function showError(message) {
   get('error').textContent = message;
@@ -25,10 +100,14 @@ function clearError() {
 
 function showSettings(show) {
   if (request || jiraBusy) return;
-  get('settings-view').hidden = !show;
-  get('ticket-view').hidden = show;
-  get('open-settings').setAttribute('aria-expanded', String(show));
-  get(show ? 'settings-title' : 'jira-title').focus();
+  if (show) {
+    if (activeWorkspace !== 'settings') settingsReturnWorkspace = activeWorkspace;
+    get('settings-back').textContent = settingsReturnWorkspace === 'ticket'
+      ? 'Back to ticket creation' : `Back to ${workspaces[settingsReturnWorkspace][2].toLowerCase()}`;
+  }
+  showWorkspace(show ? 'settings' : settingsReturnWorkspace, false);
+  if (show) get('settings-title').focus();
+  else get(settingsReturnWorkspace === 'ticket' ? 'jira-title' : 'workspace-title').focus();
 }
 
 function setJiraStatus(message) {
@@ -68,6 +147,9 @@ function setBusy() {
   get('draft').disabled = busy;
   get('open-settings').disabled = busy;
   get('settings-back').disabled = busy;
+  document.querySelectorAll('[data-workspace], [data-sample-issue]').forEach((button) => {
+    button.disabled = busy;
+  });
   get('cancel').hidden = !request;
   get('busy').hidden = !busy;
   get('jira-connect').disabled = busy || Boolean(jiraConnection);

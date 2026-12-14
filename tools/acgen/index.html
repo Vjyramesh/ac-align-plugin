@@ -14,11 +14,23 @@
   <body class="acgen">
     <sp-theme color="light" scale="medium">
     <p id="loading" role="status">Loading Spectrum interface...</p>
-    <main id="app" inert>
-      <header>
-        <p class="eyebrow">DA.LIVE / AUTHOR TOOLS</p>
+    <div id="app" class="workspace-shell" inert>
+      <aside class="workspace-sidebar">
+        <div class="workspace-brand"><span class="brand-mark" aria-hidden="true">AC</span><div><strong>Acceptance Studio</strong><small>DA.live workspace</small></div></div>
+        <p class="eyebrow nav-heading">DELIVERY WORKFLOW</p>
+        <nav class="workspace-nav" aria-label="Workspace">
+          <button type="button" data-workspace="ticket" aria-controls="ticket-view" aria-current="page"><span class="nav-number" aria-hidden="true">01</span><span>Create AC<small>Notes to Jira</small></span></button>
+          <button type="button" data-workspace="work-items" aria-controls="work-items-view"><span class="nav-number" aria-hidden="true">02</span><span>Jira work items<small>Stories, tasks &amp; updates</small></span></button>
+          <button type="button" data-workspace="verification" aria-controls="verification-view"><span class="nav-number" aria-hidden="true">03</span><span>AC verification<small>Requirements vs. page</small></span></button>
+          <button type="button" data-workspace="quality" aria-controls="quality-view"><span class="nav-number" aria-hidden="true">04</span><span>Page quality<small>Lighthouse &amp; SEO</small></span></button>
+        </nav>
+        <div class="sidebar-note"><span class="badge">Design preview</span><p>One workspace, from meeting decisions to delivery confidence.</p><small>More tools can be added here as the workflow grows.</small></div>
+      </aside>
+      <main class="workspace-main">
+      <header class="workspace-header">
+        <p id="workspace-eyebrow" class="eyebrow">WORKSPACE / CREATE AC</p>
         <div class="page-heading">
-          <h1>Acceptance Criteria Studio</h1>
+          <h1 id="workspace-title" tabindex="-1">Create acceptance criteria</h1>
           <sp-button id="open-settings" variant="secondary" type="button" icon-only label="Jira settings" title="Jira settings" aria-controls="settings-view" aria-expanded="false">
             <svg slot="icon" viewBox="0 0 24 25" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
               <path d="M10 3h4l.5 2.5 2 1.2L19 6l2 3.5-2 1.8v2.4l2 1.8-2 3.5-2.5-.7-2 1.2L14 22h-4l-.5-2.5-2-1.2L5 19l-2-3.5 2-1.8v-2.4L3 9.5 5 6l2.5.7 2-1.2Z"></path>
@@ -26,14 +38,17 @@
             </svg>
           </sp-button>
         </div>
-        <p>Turn meeting notes into a clear, actionable plan for every component.</p>
+        <p id="workspace-description">Turn meeting notes into reviewed acceptance criteria and a Jira ticket.</p>
         <p id="connection" class="connection" role="status">Standalone mode. Copy or download your results.</p>
       </header>
 
       <p id="error" class="error" role="alert" hidden></p>
 
-      <div id="ticket-view">
+      <section id="ticket-view" class="workspace-view" aria-label="Create acceptance criteria">
+      <ol class="workflow-steps" aria-label="Creation workflow"><li><span>1</span> Upload notes</li><li><span>2</span> Review AC</li><li><span>3</span> Create ticket</li></ol>
       <form id="generate-form">
+        <div class="section-heading"><div><p class="eyebrow">01 / INPUT</p><h2>Start with your meeting notes</h2></div><span class="badge">Available now</span></div>
+        <p class="hint">Upload decisions and requirements. AI organizes them; you stay in control of the final draft.</p>
         <fieldset id="inputs">
           <details class="settings" open>
             <summary>Gemini connection <span>Development only</span></summary>
@@ -105,12 +120,94 @@
         <p id="jira-result" role="status"></p>
         <sp-checkbox id="jira-unlock" hidden>I checked Jira for duplicates and want to allow another creation.</sp-checkbox>
       </section>
-      </div>
+      </section>
 
-      <section id="settings-view" aria-labelledby="settings-title" hidden>
+      <section id="work-items-view" class="workspace-view" aria-labelledby="work-items-title" hidden>
+        <div class="preview-notice"><strong>Interactive design preview</strong><p>These are fictional sample tickets, not Jira data. Select one to explore the detail layout. Search, sync, editing, and saving will be connected in a later phase.</p></div>
+        <div class="section-heading"><h2 id="work-items-title">Your team's work</h2><sp-button variant="secondary" disabled>Sync from Jira</sp-button></div>
+        <div class="filter-bar">
+          <div><sp-field-label for="issue-search">Search work items</sp-field-label><sp-textfield id="issue-search" placeholder="Search by key, title, or assignee" label="Search work items (preview)" disabled></sp-textfield></div>
+          <div><label for="issue-filter">Issue type</label><select id="issue-filter" disabled><option>All stories &amp; tasks</option></select></div>
+        </div>
+        <div class="issue-layout">
+          <section class="panel issue-list" aria-label="Sample Jira tickets">
+            <div class="list-heading"><strong>Sample work items</strong><span class="badge">3 examples</span></div>
+            <button type="button" class="issue-row" data-sample-issue="hero" aria-pressed="true"><span class="issue-meta">DEMO-101 <span class="status-chip">In progress</span></span><strong>Build the product hero</strong><span>Story / Website / Unassigned</span></button>
+            <button type="button" class="issue-row" data-sample-issue="navigation" aria-pressed="false"><span class="issue-meta">DEMO-102 <span class="status-chip">To do</span></span><strong>Improve mobile navigation</strong><span>Task / Website / Unassigned</span></button>
+            <button type="button" class="issue-row" data-sample-issue="seo" aria-pressed="false"><span class="issue-meta">DEMO-103 <span class="status-chip">In review</span></span><strong>Complete page metadata</strong><span>Task / Website / Unassigned</span></button>
+            <p class="hint list-footnote">Sample data only / No live sync</p>
+          </section>
+          <article class="panel issue-detail" aria-labelledby="issue-detail-title">
+            <div class="section-heading"><span id="detail-key" class="eyebrow">DEMO-101 / STORY</span><span class="badge">Sample ticket</span></div>
+            <h3 id="issue-detail-title" aria-live="polite">Build the product hero</h3>
+            <dl class="issue-properties"><div><dt>Status</dt><dd id="detail-status">In progress</dd></div><div><dt>Assignee</dt><dd>Unassigned</dd></div><div><dt>Source</dt><dd>Design sample</dd></div><div><dt>Last synced</dt><dd>Not connected</dd></div></dl>
+            <h4>Description</h4><p id="detail-description">Create a responsive product hero with a clear title, image, and primary call to action.</p>
+            <h4>Acceptance criteria</h4><ul id="detail-criteria"><li>The title and primary action are visible.</li><li>The primary action opens the agreed destination.</li><li>The layout fits mobile, tablet, and desktop.</li><li>The image has meaningful alternative text.</li></ul>
+            <div class="actions"><sp-button variant="secondary" disabled>Edit ticket</sp-button><sp-button variant="accent" data-workspace="verification">Preview AC verification</sp-button></div>
+            <p class="hint">Planned: fetch the latest ticket before editing, show changes, then confirm an update. Nothing here writes to Jira.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="verification-view" class="workspace-view" aria-labelledby="verification-title" hidden>
+        <div class="preview-notice"><strong>Verification report / design sample</strong><p>No page has been inspected. The score and findings below illustrate the report layout, not actual test results.</p></div>
+        <div class="section-heading"><h2 id="verification-title">Check the page against the ticket</h2><sp-button variant="secondary" data-workspace="work-items">Choose sample ticket</sp-button></div>
+        <div class="panel">
+          <div class="verification-context"><div><p class="eyebrow">SELECTED SAMPLE TICKET</p><strong data-selected-ticket>DEMO-101 / Build the product hero</strong></div><span class="badge">Not synced</span></div>
+          <sp-field-label for="verification-page">Page to verify</sp-field-label><sp-textfield id="verification-page" label="Page to verify (preview)" placeholder="Select a DA page or enter its published URL" disabled></sp-textfield>
+          <div class="actions"><sp-button variant="accent" disabled>Verify acceptance criteria</sp-button><span class="hint">Page selection and verification are not connected yet.</span></div>
+        </div>
+        <div class="verification-report">
+          <section class="panel score-summary" aria-label="Illustrative acceptance criteria score">
+            <p class="eyebrow">EXAMPLE AC SCORE</p><div class="score-ring"><strong>75<small>/ 100</small></strong></div><h3>Some criteria need attention</h3><p class="hint">Illustrative only. Scoring rules will be defined during implementation.</p>
+            <div class="score-legend"><span>3 pass</span><span>1 needs work</span></div>
+          </section>
+          <section class="panel" aria-labelledby="findings-title"><div class="section-heading"><h3 id="findings-title">Criterion-level evidence</h3><span class="badge">Sample findings</span></div>
+            <p class="hint">A real report will link each criterion to evidence, viewport, and recommended action.</p>
+            <ol class="findings-list">
+              <li><span class="finding-state">Pass / example</span><strong>Required content is present</strong><p>The heading and primary action appear in the sample layout.</p></li>
+              <li><span class="finding-state">Pass / example</span><strong>Expected interaction works</strong><p>The sample action points to the intended destination.</p></li>
+              <li><span class="finding-state">Pass / example</span><strong>Responsive behavior matches</strong><p>The sample layout fits the three target viewports.</p></li>
+              <li class="finding-attention"><span class="finding-state">Needs work / example</span><strong>Accessibility detail is missing</strong><p>Example recommendation: add descriptive alternative text to the hero image.</p></li>
+            </ol>
+            <p class="hint">This fixed example report is independent of the selected sample ticket. No automated or manual checks have run.</p>
+            <sp-button variant="secondary" disabled>Add findings to Jira</sp-button>
+          </section>
+        </div>
+      </section>
+
+      <section id="quality-view" class="workspace-view" aria-labelledby="quality-title" hidden>
+        <div class="preview-notice"><strong>Page quality / design sample</strong><p>These are illustrative scores and recommendations, not a Lighthouse run or an SEO audit.</p></div>
+        <div class="section-heading"><h2 id="quality-title">A healthier page, a better experience</h2><span class="badge">Report preview</span></div>
+        <section class="panel" aria-label="Audit configuration preview">
+          <div class="audit-controls">
+            <div><sp-field-label for="quality-page">Page to audit</sp-field-label><sp-textfield id="quality-page" label="Page to audit (preview)" placeholder="Select a DA page or enter its published URL" disabled></sp-textfield></div>
+            <div><label for="audit-device">Device</label><select id="audit-device" disabled><option>Mobile</option><option>Desktop</option></select></div>
+            <div><sp-field-label for="audit-threshold">Target / 100</sp-field-label><sp-textfield id="audit-threshold" label="Proposed target score (preview)" value="90" disabled></sp-textfield></div>
+          </div>
+          <div class="actions"><sp-button variant="accent" disabled>Run Lighthouse &amp; SEO audit</sp-button><span class="hint">Proposed target: 90. Audit integration and configurable thresholds come later.</span></div>
+        </section>
+        <div class="quality-metrics" aria-label="Illustrative Lighthouse category scores">
+          <article class="panel metric-card"><p>Performance</p><strong>72<small>/ 100</small></strong><span class="status-chip attention">Example / below 90</span></article>
+          <article class="panel metric-card"><p>Accessibility</p><strong>86<small>/ 100</small></strong><span class="status-chip attention">Example / below 90</span></article>
+          <article class="panel metric-card"><p>Best practices</p><strong>94<small>/ 100</small></strong><span class="status-chip">Example / meets 90</span></article>
+          <article class="panel metric-card"><p>SEO</p><strong>78<small>/ 100</small></strong><span class="status-chip attention">Example / below 90</span></article>
+        </div>
+        <section class="panel" aria-labelledby="recommendations-title">
+          <div class="section-heading"><div><p class="eyebrow">ILLUSTRATIVE IMPROVEMENT PLAN</p><h3 id="recommendations-title">What to improve first</h3></div><sp-button variant="secondary" disabled>Export report</sp-button></div>
+          <ul class="recommendations">
+            <li><span class="priority-label">High priority</span><div><h4>Optimize the largest content image</h4><p>Performance / Serve a correctly sized modern image and avoid lazy-loading the visible hero.</p></div><span class="badge">Sample</span></li>
+            <li><span class="priority-label">High priority</span><div><h4>Write a unique page description</h4><p>SEO / Add a relevant meta description that summarizes this page's content.</p></div><span class="badge">Sample</span></li>
+            <li><span class="priority-label">Medium priority</span><div><h4>Improve text contrast</h4><p>Accessibility / Check muted text and action labels against their backgrounds.</p></div><span class="badge">Sample</span></li>
+          </ul>
+          <p class="hint">Planned: recommendations tied to the audited URL, device, run time, evidence, and category threshold. SEO checks do not guarantee search rankings.</p>
+        </section>
+      </section>
+
+      <section id="settings-view" class="workspace-view" aria-labelledby="settings-title" hidden>
         <sp-button id="settings-back" variant="secondary" type="button">Back to ticket creation</sp-button>
-        <h2 id="settings-title" tabindex="-1">Jira settings</h2>
-        <p>Configure your Jira connection here, then go back to create a ticket. Switching views keeps your connection and draft in this page's memory.</p>
+        <h2 id="settings-title" tabindex="-1">Jira connection settings</h2>
+        <p>Configure your Jira connection here, then return to your workspace. Switching views keeps your connection and draft in this page's memory.</p>
         <details class="settings" open>
           <summary>Atlassian MCP connection <span>Development only</span></summary>
           <p class="hint">Official server: <code>https://mcp.atlassian.com/v2/mcp</code></p>
@@ -127,7 +224,8 @@
         </details>
       </section>
       <footer>Development prototype. Keys and drafts stay only in this page's memory. Clear all disconnects Jira too. Use OAuth and approved credential handling before production.</footer>
-    </main>
+      </main>
+    </div>
     </sp-theme>
   </body>
 </html>
