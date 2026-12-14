@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Acceptance Criteria Studio</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./acgen.css">
+    <script type="module" src="https://da.live/nx/utils/sdk.js"></script>
+    <script type="module" src="./acgen.js"></script>
+  </head>
+  <body class="acgen">
+    <main>
+      <header>
+        <p class="eyebrow">DA.LIVE / AUTHOR TOOLS</p>
+        <h1>Acceptance Criteria Studio</h1>
+        <p>Turn meeting notes into a clear, actionable plan for every component.</p>
+        <p id="connection" class="connection" role="status">Standalone mode. Copy or download your results.</p>
+      </header>
+
+      <form id="generate-form">
+        <fieldset id="inputs">
+          <details class="settings" open>
+            <summary>Gemini connection <span>Development only</span></summary>
+            <label for="api-key">Gemini API key</label>
+            <input id="api-key" type="password" autocomplete="off" spellcheck="false" required aria-describedby="key-help">
+            <p id="key-help" class="hint">Kept only in this page's memory, never saved to browser storage. Clear it when finished. Do not use a production key.</p>
+            <label for="model">Model ID</label>
+            <input id="model" value="gemini-2.5-flash" required pattern="[A-Za-z0-9._\-]+" spellcheck="false" aria-describedby="model-help">
+            <p id="model-help" class="hint">Use a Gemini model available to your key that supports structured JSON output.</p>
+          </details>
+
+          <label for="project-title">Feature or meeting title <span class="optional">(optional)</span></label>
+          <input id="project-title" maxlength="160" placeholder="For example: Product listing redesign">
+
+          <div class="label-row">
+            <label for="notes">Meeting notes</label>
+            <button id="use-selection" class="secondary compact" type="button" disabled>Use DA selection</button>
+          </div>
+          <textarea id="notes" rows="10" maxlength="60000" required placeholder="Paste the discussion, decisions, component details, tasks, responsive behavior, and design references here..."></textarea>
+          <p class="hint">Up to 60,000 characters. Select text in the DA document to import it, or paste your notes.</p>
+
+          <label for="design-context">Design and viewport context <span class="optional">(optional)</span></label>
+          <textarea id="design-context" rows="3" maxlength="10000" placeholder="Design links, frame names, mobile/tablet/desktop widths, variants, spacing, interactions..."></textarea>
+          <p class="hint">Links are treated as references, not fetched or visually inspected. Missing details become open questions, not invented requirements.</p>
+
+          <label class="consent" for="consent">
+            <input id="consent" type="checkbox" required>
+            <span>I am authorized to send these notes and design context to Google Gemini. I will not include confidential or personal information.</span>
+          </label>
+        </fieldset>
+        <div class="actions">
+          <button id="generate" type="submit">Generate acceptance criteria</button>
+          <button id="cancel" class="secondary" type="button" hidden>Cancel</button>
+          <button id="clear" class="secondary" type="button">Clear all</button>
+        </div>
+      </form>
+
+      <p id="status" role="status" aria-live="polite"></p>
+      <p id="error" class="error" role="alert" hidden></p>
+
+      <section id="results" aria-labelledby="results-title" hidden>
+        <div class="result-heading">
+          <h2 id="results-title">Review your draft</h2>
+          <span class="badge">AI-generated</span>
+        </div>
+        <p class="hint">Verify every requirement against the meeting decisions before inserting. Nothing is added to your document automatically.</p>
+        <p id="stale" class="warning" hidden>Inputs have changed since generation. Regenerate to reflect the latest notes.</p>
+        <details>
+          <summary>Edit draft</summary>
+          <label for="draft">Draft text (headings use #, lists use -)</label>
+          <textarea id="draft" rows="18" spellcheck="true"></textarea>
+        </details>
+        <article id="preview" class="preview" aria-label="Acceptance criteria preview"></article>
+        <div class="actions">
+          <button id="insert" type="button" disabled>Insert into DA document</button>
+          <button id="copy" class="secondary" type="button">Copy text</button>
+          <button id="download" class="secondary" type="button">Download .md</button>
+        </div>
+      </section>
+      <footer>Development prototype. Your key and draft are lost when this page closes. Use a server-side proxy before production.</footer>
+    </main>
+  </body>
+</html>
