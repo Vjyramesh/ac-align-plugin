@@ -24,7 +24,7 @@
           <button type="button" data-workspace="verification" aria-controls="verification-view"><span class="nav-number" aria-hidden="true">03</span><span>AC verification<small>Requirements vs. page</small></span></button>
           <button type="button" data-workspace="quality" aria-controls="quality-view"><span class="nav-number" aria-hidden="true">04</span><span>Page quality<small>Lighthouse &amp; SEO</small></span></button>
         </nav>
-        <div class="sidebar-note"><span class="badge">Jira MCP workspace</span><p>Live Jira work, from meeting decisions to delivery.</p><small>Page verification and quality reports remain previews.</small></div>
+        <div class="sidebar-note"><span class="badge">Jira MCP workspace</span><p>Live Jira work, from meeting decisions to delivery.</p><small>AC verification uses Cloudflare Browser Rendering. Page quality remains a preview.</small></div>
       </aside>
       <main class="workspace-main">
       <header class="workspace-header">
@@ -69,7 +69,7 @@
             <p class="eyebrow">NEXT ACTIONS</p><h3 id="delivery-attention-title">Keep delivery moving</h3>
             <ul class="dashboard-attention">
               <li><strong>Keep data current</strong><p>Use Refresh to fetch changes from Jira. Updates are not pushed automatically; progress is not a transactional snapshot.</p></li>
-              <li><strong>Acceptance criteria verification</strong><p>No live verification has run. Open a Jira ticket to explore the verification preview.</p></li>
+              <li><strong>Acceptance criteria verification</strong><p>Open a Jira ticket to verify its AC against a rendered DA preview page using Cloudflare Browser Rendering.</p></li>
               <li><strong>Page quality checks</strong><p>No live audit has run. Preview Lighthouse and SEO recommendations in Page quality.</p></li>
             </ul>
           </section>
@@ -208,34 +208,49 @@
             <sp-field-label for="issue-comment">New comment</sp-field-label><sp-textfield id="issue-comment" label="New Jira comment" multiline rows="4" maxlength="32000"></sp-textfield>
             <div class="actions"><sp-button id="issue-comment-save" variant="secondary" disabled>Add comment</sp-button></div>
             <div class="actions"><sp-button variant="accent" data-workspace="verification">Verify acceptance criteria</sp-button></div>
-            <p class="hint">Opens the verification design preview. No checks are run and nothing is written to Jira.</p>
+            <p class="hint">Choose the DA page and confirm permission to run browser checks against this ticket. Nothing is written to Jira.</p>
           </article>
         </dialog>
       </section>
 
       <section id="verification-view" class="workspace-view" aria-labelledby="verification-title" hidden>
-        <div class="preview-notice"><strong>Verification report / design sample</strong><p>No page has been inspected. The score and findings below illustrate the report layout, not actual test results.</p></div>
+        <div class="preview-notice"><strong>Browser-based AC verification</strong><p>Uses the selected Jira issue description, real desktop/mobile screenshots, DOM evidence, and safe disclosure/tab interactions. AI judgments require review; untested requirements are marked unverifiable.</p></div>
         <div class="section-heading"><h2 id="verification-title">Check the page against the ticket</h2><sp-button variant="secondary" data-workspace="work-items">Choose Jira ticket</sp-button></div>
         <div class="panel">
-          <div class="verification-context"><div><p class="eyebrow">SELECTED JIRA TICKET</p><strong data-selected-ticket>No ticket selected. Choose a ticket from Jira work items.</strong></div><span class="badge">Verification not run</span></div>
-          <sp-field-label for="verification-page">Page to verify</sp-field-label><sp-textfield id="verification-page" label="Page to verify (preview)" placeholder="Select a DA page or enter its published URL" disabled></sp-textfield>
-          <div class="actions"><sp-button variant="accent" disabled>Verify acceptance criteria</sp-button><span class="hint">Page selection and verification are not connected yet.</span></div>
+          <div class="verification-context"><div><p class="eyebrow">SELECTED JIRA TICKET</p><strong data-selected-ticket>No ticket selected. Choose a ticket from Jira work items.</strong></div><span class="badge">AI-assisted browser checks</span></div>
+          <sp-field-label for="verification-page">Preview or published page URL</sp-field-label><sp-textfield id="verification-page" label="Page to verify" placeholder="https://main--repo--owner.aem.page/path"></sp-textfield>
+          <p id="verification-da-context" class="hint"></p>
+          <div class="actions"><sp-button id="verification-use-da" variant="secondary">Use current DA document</sp-button><a id="verification-open-page" target="_blank" rel="noopener noreferrer" hidden>Open selected page</a></div>
+          <details class="settings" open>
+            <summary>Cloudflare verifier and Gemini connection</summary>
+            <p class="hint">Uses the Cloudflare Worker and Jira sign-in configured in Settings. No local server or Playwright installation is needed. The Worker must allow the selected page origin. Shared usage limits and Cloudflare/Gemini account quotas apply; failed or cancelled starts count toward the daily limit.</p>
+            <sp-field-label for="verification-api-key">Gemini API key</sp-field-label><sp-textfield id="verification-api-key" type="password" autocomplete="off" label="Verification Gemini API key"></sp-textfield>
+            <sp-field-label for="verification-model">Gemini model ID</sp-field-label><sp-textfield id="verification-model" value="gemini-2.5-flash" label="Verification Gemini model ID"></sp-textfield>
+          </details>
+          <sp-checkbox id="verification-consent">I am authorized to let Cloudflare inspect this page and send this issue's description and page text, DOM, and screenshots to Google Gemini through the Worker. My Gemini key is forwarded for this run only. I will not include confidential or personal information.</sp-checkbox>
+          <div class="actions"><sp-button id="verification-run" variant="accent" disabled>Verify acceptance criteria</sp-button><sp-button id="verification-cancel" variant="secondary" hidden>Cancel verification</sp-button></div>
+          <p id="verification-status" role="status" aria-live="polite">Verification not run.</p>
         </div>
-        <div class="verification-report">
-          <section class="panel score-summary" aria-label="Illustrative acceptance criteria score">
-            <p class="eyebrow">EXAMPLE AC SCORE</p><div class="score-ring"><strong>75<small>/ 100</small></strong></div><h3>Some criteria need attention</h3><p class="hint">Illustrative only. Scoring rules will be defined during implementation.</p>
-            <div class="score-legend"><span>3 pass</span><span>1 needs work</span></div>
-          </section>
-          <section class="panel" aria-labelledby="findings-title"><div class="section-heading"><h3 id="findings-title">Criterion-level evidence</h3><span class="badge">Sample findings</span></div>
-            <p class="hint">A real report will link each criterion to evidence, viewport, and recommended action.</p>
-            <ol class="findings-list">
-              <li><span class="finding-state">Pass / example</span><strong>Required content is present</strong><p>The heading and primary action appear in the sample layout.</p></li>
-              <li><span class="finding-state">Pass / example</span><strong>Expected interaction works</strong><p>The sample action points to the intended destination.</p></li>
-              <li><span class="finding-state">Pass / example</span><strong>Responsive behavior matches</strong><p>The sample layout fits the three target viewports.</p></li>
-              <li class="finding-attention"><span class="finding-state">Needs work / example</span><strong>Accessibility detail is missing</strong><p>Example recommendation: add descriptive alternative text to the hero image.</p></li>
-            </ol>
-            <p class="hint">This fixed example report is independent of the selected Jira ticket. No automated or manual checks have run. These example findings cannot be posted to Jira.</p>
-            <sp-button variant="secondary" disabled>Add findings to Jira</sp-button>
+        <div id="verification-report" hidden>
+          <p id="verification-run-context" class="hint"></p>
+          <div class="verification-report">
+            <section class="panel score-summary" aria-label="Acceptance criteria score">
+              <p class="eyebrow">AC SCORE</p><div class="score-ring"><strong><span id="verification-score"></span><small>/ 100</small></strong></div><h3 id="verification-summary"></h3>
+              <p class="hint">Score = met criteria / all extracted criteria × 100, rounded. Missing, incorrect, and unverifiable criteria earn no points. This is AI-assisted evidence review, not certification.</p>
+            </section>
+            <section class="panel" aria-label="Criterion-level findings">
+              <h3 id="verification-met-title">Taken care of</h3><ol id="verification-met" class="findings-list"></ol>
+              <h3 id="verification-missing-title">Not implemented</h3><ol id="verification-missing" class="findings-list"></ol>
+              <h3 id="verification-incorrect-title">Implemented incorrectly</h3><ol id="verification-incorrect" class="findings-list"></ol>
+              <h3 id="verification-unverifiable-title">Could not verify</h3><ol id="verification-unverifiable" class="findings-list"></ol>
+            </section>
+          </div>
+          <section class="panel" aria-labelledby="verification-evidence-title">
+            <h3 id="verification-evidence-title">Selected page / captured browser evidence</h3>
+            <p class="hint">Screenshots show actual captured viewports. Expand each capture to review the tested state.</p>
+            <div id="verification-captures"></div>
+            <p id="verification-network-note" class="hint"></p>
+            <p class="hint">Only the selected issue description is checked; dedicated custom AC fields are not mapped. Review the extracted AC list for completeness. Authentication, form submissions, write actions, and backend persistence are not tested. No Jira writes are performed.</p>
           </section>
         </div>
       </section>
@@ -288,7 +303,7 @@
           <sp-field-label for="jira-backend">Jira Cloudflare Worker URL</sp-field-label>
           <sp-textfield id="jira-backend" type="url" autocomplete="off" label="Jira Cloudflare Worker URL" value="https://acgen-jira.vjyramesh.workers.dev" placeholder="https://your-worker.workers.dev" required></sp-textfield>
           <p class="hint">Enter your deployed Worker origin, not your Jira site URL or the Atlassian MCP endpoint. No local server is required.</p>
-          <p class="hint">Click Connect Jira and authorize access in Atlassian. No email, password, or API token is entered here. OAuth credentials stay encrypted in Cloudflare Durable Object storage. Allow pop-ups for sign-in.</p>
+          <p class="hint">Click Connect Jira and authorize access in Atlassian. No email, password, or API token is entered here. OAuth credentials stay encrypted in Cloudflare Durable Object storage. Only the opaque application-session handle and Worker origin are kept in this tab's session storage to reconnect after reload (until the server session expires, up to eight hours). Disconnect Jira or Clear all removes the saved handle. Allow pop-ups for sign-in.</p>
           <div class="actions">
             <sp-button id="jira-connect" variant="primary" type="button">Connect Jira</sp-button>
             <sp-button id="jira-signin-cancel" variant="secondary" type="button" hidden>Cancel sign-in</sp-button>

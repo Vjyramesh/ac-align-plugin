@@ -638,6 +638,22 @@
   gap: 12px;
 }
 
+.acgen #verification-captures img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 12px;
+  border: 1px solid var(--spectrum-gray-300, #dadada);
+}
+
+.acgen #verification-captures details {
+  margin: 16px 0;
+}
+
+.acgen #verification-run-context {
+  overflow-wrap: anywhere;
+}
+
 .acgen .verification-report {
   display: grid;
   grid-template-columns: minmax(200px, 0.65fr) minmax(0, 1.35fr);

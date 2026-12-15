@@ -1,3 +1,5 @@
+import { draftToHTML } from './acgen-api.js';
+
 function escapeHTML(value) {
   return String(value ?? '').replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -21,7 +23,7 @@ function linkHTML(value, label) {
 
 export default function jiraDescriptionHTML(value) {
   if (value == null || (typeof value === 'string' && !value.trim())) return '<p>No description.</p>';
-  if (typeof value === 'string') return `<div class="jira-text">${escapeHTML(value)}</div>`;
+  if (typeof value === 'string') return draftToHTML(value);
   const unsupported = new Set();
   function render(node) {
     const attrs = node.attrs || {};

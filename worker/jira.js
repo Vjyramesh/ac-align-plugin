@@ -342,12 +342,33 @@ export function createJiraService(config, store, dependencies = {}) {
 
   async function disconnect(id, pluginOrigin) {
     return authenticated(id, pluginOrigin, async () => {
+      dependencies.verification?.disconnect(id);
       await store.delete(id);
       return { disconnected: true };
     });
   }
 
+  async function verify(id, pluginOrigin, input, signal) {
+    await authenticated(id, pluginOrigin, () => {});
+    if (!dependencies.verification) throw new HttpError(503, 'Cloudflare browser verification is not configured.');
+    return dependencies.verification.run(id, input, signal);
+  }
+
+  async function cancelVerification(id, pluginOrigin, requestId) {
+    await authenticated(id, pluginOrigin, () => {});
+    if (!dependencies.verification) throw new HttpError(503, 'Cloudflare browser verification is not configured.');
+    return dependencies.verification.cancel(id, requestId);
+  }
+
   return {
-    begin, complete, result: signInResult, rpc, acknowledge, disconnect,
+    begin,
+    complete,
+    result: signInResult,
+    rpc,
+    acknowledge,
+    disconnect,
+    verify,
+    cancelVerification,
+    verificationStatus: () => dependencies.verification?.status() || { available: false },
   };
 }

@@ -30,8 +30,12 @@ The plugin has a desktop sidebar and compact navigation on smaller screens:
   controls include editing, status transitions, comments, refresh, and **Verify
   acceptance criteria**. **Close** or Escape returns to the list; unsaved edits
   require confirmation before being discarded.
-- **AC verification** previews page selection, a score out of 100, criterion-level
-  findings, and a future action to send findings to Jira.
+  Ticket descriptions preview Jira rich text or AC draft Markdown headings and
+  bullet lists rather than displaying raw `#` and `-` markers.
+- **AC verification** compares the selected issue description with a rendered
+  preview/published page using Cloudflare Browser Rendering and Gemini.
+  Reports include a score out of 100, met/missing/incorrect/unverifiable AC lists,
+  recommendations, and desktop/mobile screenshot evidence.
 - **Page quality** previews Lighthouse categories, SEO, a proposed target of 90,
   and prioritized recommendations.
 - The **settings gear** opens the existing Jira connection controls. Back returns
@@ -39,19 +43,89 @@ The plugin has a desktop sidebar and compact navigation on smaller screens:
 
 Jira screens start empty, not with sample tickets. Refresh explicitly to fetch
 external Jira changes; there is no issue polling or push subscription.
-Configuration, the opaque application-session handle, fetched issues, and drafts
-remain in page memory only. Jira OAuth credentials are encrypted in Cloudflare
-Durable Object storage. Disconnecting clears the selected ticket, fetched data,
-and backend session.
+Fetched issues, drafts, and workspace scope remain in page memory only. The opaque
+application-session handle and Worker origin are saved in tab-scoped `sessionStorage`
+so reloading the same plugin origin can resume the existing Jira connection
+without another sign-in. No Atlassian OAuth tokens or Gemini keys are stored in
+browser storage. Jira OAuth credentials are encrypted in Cloudflare Durable
+Object storage. Disconnecting clears the saved handle, selected ticket, fetched
+data, and backend session.
 
 The overview reads every search page before showing totals. Missing pagination
 metadata, repeated pages, incomplete status data, and scopes exceeding the
 10,000-item safety limit produce an error instead of partial progress.
 
-**AC verification and Page quality remain design previews.** Their illustrative
-scores and findings are not derived from the selected issue or page. The plugin
-does not inspect a DA page, run Lighthouse, calculate real scores, or post these
-sample findings to Jira; that posting action remains disabled.
+**Page quality remains a design preview.** Its illustrative scores and findings
+are not derived from the selected issue or page. The plugin does not run
+Lighthouse or post verification findings to Jira.
+
+### Hosted AC verification
+
+1. Deploy the updated Worker with its `BROWSER` binding using the
+   [deployment steps below](#cloudflare-deployment). No local verifier, local
+   token, Playwright installation, or local-network browser permission is needed
+   by plugin users.
+2. Connect Jira in Settings. Verification uses the same opaque, origin-bound
+   session; neither browser launch nor cancellation is available anonymously.
+3. Open a Jira issue and click **Verify acceptance criteria**. Inside DA.live,
+   the SDK document context supplies a default main-branch `.aem.page` URL.
+   Preview saved changes in DA first. Use the URL override for another branch,
+   a custom domain, or standalone mode. **Open selected page** opens that URL.
+   Unsaved DA editor changes are not evaluated.
+4. Enter a development Gemini key and a model that supports image input and
+   structured JSON. The key stays in page memory and is forwarded through the
+   Worker to Google's Gemini API for this run; it is not stored in Durable Object
+   storage. Confirm permission for Cloudflare to inspect the selected page and
+   send the issue description and page DOM/text/screenshots to Gemini.
+5. Review the refreshed issue's extracted criteria and the actual captured page
+   states. The score is `round(100 × met / all extracted criteria)`. Missing,
+   incorrect, and unverifiable ACs earn zero points. The report is AI-assisted,
+   not a deterministic certification; review both judgments and extraction
+   completeness. No hardcoded findings or fallback scores are used.
+
+The browser starts without saved credentials. It captures the full page at
+1440×900 desktop and 390×844 mobile viewports and may click/hover up to four
+tabs, disclosure buttons, or details summaries outside forms. It does **not**
+submit forms, enter data, follow navigation links, sign in, modify DA content,
+or write to Jira. It blocks non-GET/HEAD/OPTIONS network requests, WebSockets,
+service workers, and off-origin navigation. Backend authorization, persistence,
+authenticated flows, unavailable reference designs, and other untested criteria
+must remain unverifiable rather than being assumed to pass or fail.
+
+Only the selected page origin is allowed to load resources by default.
+If the page needs external scripts, fonts, or images, explicitly allow their
+exact origins through comma-separated `VERIFICATION_ASSET_ORIGINS` in the Worker
+configuration and redeploy. Blocking required resources can make checks unverifiable.
+Do not allow confidential pages, sensitive data, or production credentials.
+`VERIFICATION_PAGE_ORIGINS` lists the exact public HTTPS page origins the browser
+may open. Currently only this repository's main `.aem.page` and `.aem.live` origins
+are allowed. Add other branches, projects, or custom domains explicitly. This is
+separate from `PLUGIN_ORIGINS`, which controls who can call the Worker.
+
+Limits: 32,000 description characters, 50 extracted criteria, four interactions,
+16,000-pixel page height, 2 MiB per screenshot, one verification at a time, and
+three minutes per service request. `VERIFICATION_DAILY_LIMIT = "3"` limits browser
+verification starts across all users to three per UTC day. The count and an
+in-flight lease persist across Worker restarts; failed/cancelled starts still
+count. Changing this limit requires redeployment. Cloudflare and Gemini quotas
+and usage charges apply independently; the app never upgrades the account plan.
+Oversized/incomplete/invalid reports fail explicitly without a score.
+Cancel sends an authenticated cancellation request to stop the cloud browser and
+pending model requests. If cancellation cannot be confirmed, the UI warns that
+the remote run may continue until its three-minute deadline.
+Reports and screenshots remain in memory and are cleared when the issue/page
+changes or Jira disconnects. They are not written to persistent Worker storage.
+**Clear all** also clears the verification key. The browser always closes after
+the run; no cookies, screenshots, or browser sessions are reused between users.
+
+Development regression tests use local Chromium and mocked Gemini/Jira responses.
+Install root dev dependencies and `npx playwright install chromium` only when
+running these tests, not when using the hosted plugin:
+
+```sh
+node --test test/acgen-verification.test.cjs
+cd worker && npm test
+```
 
 ## Plugin development
 
@@ -199,8 +273,8 @@ refresh discards other unsaved edits or comment text:
   mentions. Unchanged rich descriptions are preserved. Replacement descriptions
   are limited to 32,000 characters; dedicated custom AC fields are not mapped.
 - **Change status** uses a currently allowed transition, not an arbitrary status.
-- **Add comment** posts manually entered text, not the illustrative verification
-  or quality findings.
+- **Add comment** posts manually entered text, not automatic verification or
+  quality findings.
 
 Before a write, the plugin reloads the issue and checks its `updated` timestamp.
 A stale or missing timestamp blocks the operation; refresh and review before
@@ -261,10 +335,19 @@ until the public origin and encryption secret are configured.
    deployments; changing or losing it invalidates existing sessions. Never put
    the key in the plugin, deployment variables, or committed files.
 4. Request `https://YOUR-WORKER.workers.dev/health`; expect HTTP 200 and
-   `{"ok":true}`. This checks configuration, not Atlassian account access.
+   `{"ok":true,"verification":{"available":true,"dailyLimit":3}}` when the browser
+   binding and allowed verification origins are configured. This checks
+   configuration, not a browser launch or Atlassian account access.
    Enter that Worker origin in the plugin's **Jira Cloudflare Worker URL** field.
    Then connect Jira to authorize your account. The OAuth callback is
    `/oauth/callback`; the SDK registers its complete HTTPS URL.
+
+The `[browser]` binding uses `@cloudflare/playwright` with `nodejs_compat`.
+Configure `VERIFICATION_PAGE_ORIGINS`, optional `VERIFICATION_ASSET_ORIGINS`,
+and `VERIFICATION_DAILY_LIMIT` before deploying. Public HTTPS origins only are
+accepted; local/private hosts and IP literals are rejected. Browser Rendering
+is available on Free and Paid plans, subject to account usage limits and charges.
+See [Cloudflare Browser Rendering pricing](https://developers.cloudflare.com/browser-rendering/pricing/).
 
 SQLite-backed Durable Objects are supported on Workers Free. The deployment
 configuration includes the required binding and initial SQLite migration.
@@ -279,20 +362,29 @@ per-IP limiter is a basic safeguard, not a substitute for gateway protection.
 OAuth access/refresh tokens never go to the plugin, Gemini, or DA. They are stored
 with AES-256-GCM encryption in Durable Object storage, using the Worker secret.
 A single coordinator serializes session mutations, and persistent write locks
-survive Worker restarts. An opaque, origin-bound application session is kept only in plugin memory,
-never browser storage or URLs. It expires after eight hours; reloading the plugin
-requires signing in again. Abandoned sign-in records expire after ten minutes;
+survive Worker restarts. The opaque, origin-bound application session and Worker
+origin are kept in tab-scoped `sessionStorage`, never URLs or permanent
+`localStorage`. On reload the plugin validates the session with the Worker,
+rediscovers the exposed tools and Jira site, and reloads accessible projects.
+Restoration never replays Jira writes. The server session still expires after
+eight hours; reloads do not extend it. Expired/revoked handles are removed and
+require sign-in again. Temporary transport failures retain the handle for a
+later reload, and errors are displayed explicitly. Browser contexts that block
+session storage show a warning and can connect for the current page only.
+Abandoned sign-in records expire after ten minutes;
 expired records are rejected immediately on access and pruned using Durable
 Object alarms and sign-in cleanup. Previous local-backend sessions are not
 migrated; sign in again after switching to the Worker.
 
-**Disconnect Jira** and **Clear all** delete the backend session when reachable.
+**Disconnect Jira** and **Clear all** remove the saved tab handle and delete the
+backend session when reachable.
 If deletion fails, the UI reports that failure while clearing its local handle;
 the server session remains until expiry/cleanup. Disconnect does not revoke the
 Atlassian grant; revoke app access in Atlassian when needed.
 
 The bridge checks exact origin, session, configured cloud ID, and an allowlist of
-Jira tools. It has no arbitrary URL proxy. It also persists write-attempt locks
+Jira tools. Browser verification has a separate exact-origin allowlist and is not
+an arbitrary URL proxy. It also persists write-attempt locks
 and requires explicit acknowledgements before uncertain writes can be retried.
 
 Allow browser access to the Worker, `esm.sh` (Spectrum), and `cdn.jsdelivr.net`
@@ -304,7 +396,7 @@ endpoints. Use approved dependencies and non-sensitive development data.
 Run the focused automated checks:
 
 ```sh
-node --test test/acgen.test.cjs test/acgen-jira.test.cjs
+node --test test/acgen.test.cjs test/acgen-jira.test.cjs test/acgen-jira-session.test.cjs
 npm test --prefix worker
 npx --no-install eslint 'tools/acgen/*.js' 'worker/**/*.js' scripts/jira-mcp.js
 npx --no-install stylelint 'tools/acgen/*.css'

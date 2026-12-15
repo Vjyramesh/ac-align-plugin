@@ -100,7 +100,9 @@ export function createHandler(config, service) {
         if (!pluginOrigin) throw new HttpError(403, 'A plugin origin is required.');
         return new Response(null, { status: 204, headers });
       }
-      if (request.method === 'GET' && url.pathname === '/health') return send(headers, { ok: true });
+      if (request.method === 'GET' && url.pathname === '/health') {
+        return send(headers, { ok: true, verification: service.verificationStatus() });
+      }
       const now = Date.now();
       for (const [key, value] of limits) {
         if (value.expiresAt <= now) limits.delete(key);
@@ -137,6 +139,14 @@ export function createHandler(config, service) {
       const match = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('authorization') || '');
       if (!match) throw new HttpError(401, 'Connect Jira before running this action.');
       const [, id] = match;
+      if (request.method === 'POST' && url.pathname === '/verify') {
+        const input = await json(request);
+        return send(headers, await service.verify(id, pluginOrigin, input, request.signal));
+      }
+      if (request.method === 'POST' && url.pathname === '/verify/cancel') {
+        const input = await json(request);
+        return send(headers, await service.cancelVerification(id, pluginOrigin, input.requestId));
+      }
       if (request.method === 'POST' && url.pathname === '/rpc') {
         return send(headers, await service.rpc(id, pluginOrigin, await json(request)));
       }

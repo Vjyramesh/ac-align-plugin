@@ -1,8 +1,11 @@
 import { generateCriteria, formatCriteria, draftToHTML } from './acgen-api.js';
 import { validateMeetingFile, readMeetingFile } from './acgen-file.js';
-import { connectJira } from './acgen-jira.js';
+import {
+  connectJira, restoreJira, rememberJiraSession, forgetJiraSession,
+} from './acgen-jira.js';
 import loadSpectrum from './acgen-spectrum.js';
 import initJiraWorkspace from './acgen-jira-ui.js';
+import initVerification from './acgen-verification.js';
 
 const get = (id) => document.getElementById(id);
 let actions;
@@ -17,6 +20,9 @@ let activeWorkspace = 'overview';
 let settingsReturnWorkspace = 'overview';
 let settingsReturnToCreation = false;
 let jiraWorkspace;
+let verification;
+let verificationBusy = false;
+let daContext;
 
 const workspaces = {
   overview: ['Delivery overview', 'See sprint or project progress, then turn the next meeting decision into action.', 'OVERVIEW'],
@@ -27,7 +33,7 @@ const workspaces = {
 };
 
 function showWorkspace(name, focus = true) {
-  if (request || jiraBusy) return;
+  if (request || jiraBusy || verificationBusy) return;
   if (get('issue-dialog').open && !jiraWorkspace.canCloseIssue()) return;
   get('issue-dialog').close();
   get('create-dialog').close();
@@ -44,6 +50,7 @@ function showWorkspace(name, focus = true) {
   get('workspace-eyebrow').textContent = `WORKSPACE / ${eyebrow}`;
   get('open-settings').setAttribute('aria-expanded', String(name === 'settings'));
   activeWorkspace = name;
+  if (name === 'verification') verification?.refreshContext();
   if (focus) get('workspace-title').focus();
 }
 
@@ -52,7 +59,7 @@ document.querySelectorAll('[data-workspace]').forEach((button) => {
 });
 
 function closeIssue() {
-  if (!request && !jiraBusy && jiraWorkspace.canCloseIssue()) get('issue-dialog').close();
+  if (!request && !jiraBusy && !verificationBusy && jiraWorkspace.canCloseIssue()) get('issue-dialog').close();
 }
 
 get('issue-close').addEventListener('click', closeIssue);
@@ -71,7 +78,7 @@ get('issue-dialog').addEventListener('keydown', (event) => {
 });
 
 function openCreation() {
-  if (request || jiraBusy) return;
+  if (request || jiraBusy || verificationBusy) return;
   get('creation-messages').append(get('error'));
   get('create-dialog').showModal();
   get('create-title').focus();
@@ -108,7 +115,7 @@ function clearError() {
 }
 
 function showSettings(show) {
-  if (request || jiraBusy) return;
+  if (request || jiraBusy || verificationBusy) return;
   if (show) {
     if (activeWorkspace !== 'settings') settingsReturnWorkspace = activeWorkspace;
     settingsReturnToCreation = get('create-dialog').open;
@@ -143,7 +150,7 @@ function currentInputs() {
 function updateDraft() {
   const hasDraft = Boolean(get('draft').value.trim());
   const stale = draftInputs !== currentInputs();
-  const busy = Boolean(request) || jiraBusy;
+  const busy = Boolean(request) || jiraBusy || verificationBusy;
   get('preview').innerHTML = draftToHTML(get('draft').value);
   get('stale').hidden = !stale;
   get('insert').disabled = !actions?.sendHTML || !hasDraft || busy || stale;
@@ -153,7 +160,7 @@ function updateDraft() {
 }
 
 function setBusy() {
-  const busy = Boolean(request) || jiraBusy;
+  const busy = Boolean(request) || jiraBusy || verificationBusy;
   get('inputs').disabled = busy;
   document.querySelectorAll('#inputs sp-textfield, #inputs sp-checkbox').forEach((field) => {
     field.disabled = busy;
@@ -185,7 +192,7 @@ function setBusy() {
 }
 
 async function runJiraOperation(operation) {
-  if (request || jiraBusy) return;
+  if (request || jiraBusy || verificationBusy) return;
   jiraBusy = true;
   clearError();
   setBusy();
@@ -210,7 +217,7 @@ function validateFields(ids) {
 get('generate').addEventListener('click', () => get('generate-form').requestSubmit());
 get('generate-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (request || jiraBusy) return;
+  if (request || jiraBusy || verificationBusy) return;
   clearError();
   if (!validateFields(['api-key', 'model'])) return;
   if (!get('consent').checked) {
@@ -299,21 +306,29 @@ async function disconnectJira() {
   const previous = jiraConnection;
   jiraConnection = undefined;
   jiraWorkspace.reset();
+  verification.reset();
   get('jira-consent').checked = false;
   setJiraStatus('Not connected. Connect Jira in Settings to sign in with Atlassian.');
   updateDraft();
+  let storageError;
+  try {
+    forgetJiraSession();
+  } catch (error) {
+    storageError = error;
+  }
   if (previous) await previous.close();
+  if (storageError) throw storageError;
 }
 
 get('clear').addEventListener('click', async () => {
-  if (request || jiraBusy) return;
+  if (request || jiraBusy || verificationBusy) return;
   jiraBusy = true;
   setBusy();
   clearError();
   try {
     await disconnectJira();
-  } catch {
-    showError('Credentials cleared locally, but the Jira connection could not close cleanly. Reload the plugin.');
+  } catch (error) {
+    showError(`Jira was disconnected for this page, but cleanup could not be confirmed. ${error.message}`);
   }
   get('generate-form').reset();
   get('api-key').value = '';
@@ -337,7 +352,7 @@ get('clear').addEventListener('click', async () => {
 });
 
 get('jira-connect').addEventListener('click', async () => {
-  if (jiraBusy || request || jiraConnection) return;
+  if (jiraBusy || request || verificationBusy || jiraConnection) return;
   clearError();
   if (!validateFields(['jira-backend'])) return;
   jiraBusy = true;
@@ -347,6 +362,11 @@ get('jira-connect').addEventListener('click', async () => {
   try {
     jiraConnection = await connectJira(get('jira-backend').value.trim(), jiraSignin.signal);
     setJiraStatus('Connected to vjyramesh.atlassian.net. No issue has been created.');
+    try {
+      rememberJiraSession(jiraConnection);
+    } catch (error) {
+      showError(`Connected for this page only. ${error.message}`);
+    }
   } catch (error) {
     setJiraStatus('Connection failed. Open Jira settings to check the connection.');
     showError(error.message);
@@ -361,14 +381,14 @@ get('jira-connect').addEventListener('click', async () => {
 get('jira-signin-cancel').addEventListener('click', () => jiraSignin?.abort());
 
 get('jira-disconnect').addEventListener('click', async () => {
-  if (jiraBusy || request) return;
+  if (jiraBusy || request || verificationBusy) return;
   jiraBusy = true;
   setBusy();
   clearError();
   try {
     await disconnectJira();
-  } catch {
-    showError('Credentials cleared locally, but the Jira connection could not close cleanly. Reload the plugin.');
+  } catch (error) {
+    showError(`Jira was disconnected for this page, but cleanup could not be confirmed. ${error.message}`);
   } finally {
     jiraBusy = false;
     setBusy();
@@ -402,7 +422,7 @@ get('jira-unlock').addEventListener('change', (event) => {
 });
 
 get('jira-create').addEventListener('click', async () => {
-  if (request || jiraBusy || jiraAttempted || !jiraConnection) return;
+  if (request || jiraBusy || verificationBusy || jiraAttempted || !jiraConnection) return;
   clearError();
   if (draftInputs !== currentInputs() || !get('draft').value.trim()) {
     showError('Generate and review a draft for the current file first.');
@@ -492,7 +512,8 @@ async function connectToDA() {
   try {
     // eslint-disable-next-line import/no-unresolved -- Hosted by DA.
     const { default: sdk } = await import('https://da.live/nx/utils/sdk.js');
-    ({ actions } = await sdk);
+    ({ actions, context: daContext } = await sdk);
+    verification.refreshContext();
     get('connection').textContent = 'Connected to DA. Insert your reviewed draft at the document cursor.';
     updateDraft();
   } catch {
@@ -501,6 +522,25 @@ async function connectToDA() {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function restoreJiraConnection() {
+  jiraBusy = true;
+  setBusy();
+  try {
+    const restored = await restoreJira();
+    if (!restored) return;
+    jiraConnection = restored;
+    get('jira-backend').value = restored.client.origin;
+    setJiraStatus('Connected to vjyramesh.atlassian.net. Session restored after reload.');
+  } catch (error) {
+    setJiraStatus('Saved Jira session could not be restored. Check the error or connect Jira again.');
+    showError(error.message);
+  } finally {
+    jiraBusy = false;
+    setBusy();
+  }
+  if (jiraConnection) await runJiraOperation(() => jiraWorkspace.connected());
 }
 
 async function init() {
@@ -514,8 +554,21 @@ async function init() {
       getConnection: () => jiraConnection,
       runOperation: runJiraOperation,
     });
+    verification = initVerification({
+      getSelectedIssue: () => jiraWorkspace.selectedIssue(),
+      getConnection: () => jiraConnection,
+      getDAContext: () => daContext,
+      onBusy: (busy) => {
+        verificationBusy = busy;
+        if (busy) clearError();
+        setBusy();
+      },
+      showError,
+    });
+    verification.refreshContext();
     setBusy();
     connectToDA();
+    await restoreJiraConnection();
   } catch {
     get('loading').textContent = 'The interface could not load. Check access to esm.sh and reload.';
     showError('Spectrum components could not load. Check access to esm.sh and reload the plugin.');

@@ -179,17 +179,97 @@ test('uses the Worker bridge without browser cookies or Atlassian credentials', 
   await client.listTools({ cursor: 'next' });
   await client.callTool({ name: 'getJiraIssue', arguments: { cloudId: 'target-cloud' } });
   await client.acknowledgeWrite('WEB-1');
+  await client.verifyPage({ requestId: 'fixture-request', url: 'https://page.example/' }, new AbortController().signal);
+  await client.cancelVerification('fixture-request');
   await client.close();
   assert.deepEqual(requests.map(request => request.url), [
     'http://localhost:3101/rpc', 'http://localhost:3101/rpc',
-    'http://localhost:3101/acknowledge', 'http://localhost:3101/session',
+    'http://localhost:3101/acknowledge', 'http://localhost:3101/verify',
+    'http://localhost:3101/verify/cancel', 'http://localhost:3101/session',
   ]);
   assert.equal(requests[0].credentials, 'omit');
   assert.equal(requests[0].headers.Authorization, 'Bearer opaque-application-session');
   assert.equal(JSON.parse(requests[0].body).method, 'tools/list');
   assert.equal(JSON.parse(requests[1].body).method, 'tools/call');
-  assert.equal(requests[3].method, 'DELETE');
+  assert.equal(JSON.parse(requests[3].body).requestId, 'fixture-request');
+  assert.equal(requests[3].headers.Authorization, 'Bearer opaque-application-session');
+  assert.equal(JSON.parse(requests[4].body).requestId, 'fixture-request');
+  assert.equal(requests[5].method, 'DELETE');
   assert.equal(client.session, '');
+});
+
+function tabStorage(t) {
+  const previous = globalThis.window;
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+  globalThis.window = { sessionStorage: storage };
+  t.after(() => {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  });
+  return { values, storage };
+}
+
+test('restores a tab session using read-only discovery without reopening OAuth or replaying writes', async (t) => {
+  const { values } = tabStorage(t);
+  const session = 'a'.repeat(64);
+  const original = new jira.JiraConnection(new jira.JiraBridgeClient('https://worker.example', session));
+  jira.rememberJiraSession(original);
+  assert.deepEqual(JSON.parse([...values.values()][0]), { origin: 'https://worker.example', session });
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push({ url, ...options });
+    const body = JSON.parse(options.body);
+    return Response.json(body.method === 'tools/list'
+      ? { tools: [{ name: 'getAccessibleAtlassianResources' }, { name: 'getJiraIssue' }] }
+      : { structuredContent: [{ id: 'target-cloud', url: jira.JIRA_SITE }] });
+  });
+  const restored = await jira.restoreJira();
+  assert.equal(restored.cloudId, 'target-cloud');
+  assert.equal(restored.client.session, session);
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every(request => request.url === 'https://worker.example/rpc'
+    && request.headers.Authorization === `Bearer ${session}`));
+  assert.equal(JSON.parse(requests[1].body).params.name, 'getAccessibleAtlassianResources');
+  jira.forgetJiraSession();
+  assert.equal(values.size, 0);
+  assert.equal(await jira.restoreJira(), undefined);
+  assert.equal(requests.length, 2);
+});
+
+test('clears expired handles but preserves them when the Worker is temporarily unreachable', async (t) => {
+  const { values } = tabStorage(t);
+  const connection = new jira.JiraConnection(new jira.JiraBridgeClient('https://worker.example', 'b'.repeat(64)));
+  let expired = true;
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (expired) return Response.json({ error: 'Session expired.' }, { status: 401 });
+    throw new Error('private-network-details');
+  });
+  jira.rememberJiraSession(connection);
+  await assert.rejects(jira.restoreJira(), /expired or was revoked/);
+  assert.equal(values.size, 0);
+  jira.rememberJiraSession(connection);
+  expired = false;
+  await assert.rejects(jira.restoreJira(), /Jira MCP could not complete/);
+  assert.equal(values.size, 1);
+});
+
+test('rejects malformed saved sessions and reports blocked tab storage explicitly', async (t) => {
+  const { values, storage } = tabStorage(t);
+  storage.setItem('acgen-jira-session-v1', JSON.stringify({ origin: 'javascript:alert(1)', session: 'c'.repeat(64) }));
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => { throw new Error('Must not fetch'); });
+  await assert.rejects(jira.restoreJira(), /invalid and has been cleared/);
+  assert.equal(values.size, 0);
+  assert.equal(fetchMock.mock.callCount(), 0);
+  Object.defineProperty(globalThis.window, 'sessionStorage', {
+    get: () => { throw new Error('Storage blocked'); },
+  });
+  await assert.rejects(jira.restoreJira(), /tab storage is unavailable/);
+  assert.throws(() => jira.forgetJiraSession(), /tab storage is unavailable/);
 });
 
 test('does not release local locks if backend acknowledgement fails', async () => {

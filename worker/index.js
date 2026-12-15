@@ -1,13 +1,18 @@
+import { launch } from '@cloudflare/playwright';
 import { configuration } from './config.js';
 import { Sessions } from './sessions.js';
 import { createJiraService } from './jira.js';
 import { createHandler, failure, responseHeaders } from './http.js';
+import createVerification from './verification.js';
 
 export class JiraSessions {
   constructor(ctx, env) {
     const config = configuration(env);
     this.sessions = new Sessions(ctx.storage, config.encryptionKey);
-    this.handle = createHandler(config, createJiraService(config, this.sessions));
+    const verification = createVerification(config, ctx.storage, env.BROWSER, {
+      launch: () => launch(env.BROWSER, { keep_alive: 180000 }),
+    });
+    this.handle = createHandler(config, createJiraService(config, this.sessions, { verification }));
   }
 
   async fetch(request) {

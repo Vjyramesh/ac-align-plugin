@@ -395,6 +395,11 @@ export default function initJiraWorkspace({ getConnection, runOperation }) {
 
   reset();
   return {
-    reset, connected: loadProjects, updateControls, canCloseIssue, invalidate,
+    reset,
+    connected: loadProjects,
+    updateControls,
+    canCloseIssue,
+    invalidate,
+    selectedIssue: () => selectedIssue,
   };
 }

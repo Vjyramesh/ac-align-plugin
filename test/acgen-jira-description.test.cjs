@@ -4,8 +4,41 @@ const { readFile } = require('node:fs/promises');
 
 let render;
 before(async () => {
-  const source = await readFile(new URL('../tools/acgen/acgen-jira-description.js', `file://${__filename}`), 'utf8');
+  const helper = await readFile(new URL('../tools/acgen/acgen-api.js', `file://${__filename}`), 'utf8');
+  const helperURL = `data:text/javascript;base64,${Buffer.from(helper).toString('base64')}`;
+  const source = (await readFile(new URL('../tools/acgen/acgen-jira-description.js', `file://${__filename}`), 'utf8'))
+    .replace('./acgen-api.js', helperURL);
   ({ default: render } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`));
+});
+
+test('previews Markdown AC descriptions with headings and criteria lists instead of raw markers', () => {
+  const html = render([
+    '# Employee Expense Form',
+    '',
+    '## 1. Expense Report List',
+    '',
+    'Displays submitted and draft reports.',
+    '',
+    '### Tasks',
+    '',
+    '#### 1.1 Implement filtering',
+    '- Employees only view their own reports.',
+    '- Finance sees oldest pending reports first.',
+    '',
+    '### Viewports',
+  ].join('\n'));
+  assert.equal(html, [
+    '<h1>Employee Expense Form</h1>',
+    '<h2>1. Expense Report List</h2>',
+    '<p>Displays submitted and draft reports.</p>',
+    '<h3>Tasks</h3>',
+    '<h4>1.1 Implement filtering</h4>',
+    '<ul>',
+    '<li>Employees only view their own reports.</li>',
+    '<li>Finance sees oldest pending reports first.</li>',
+    '</ul>',
+    '<h3>Viewports</h3>',
+  ].join('\n'));
 });
 
 const text = (value, marks = []) => ({ type: 'text', text: value, marks });
@@ -67,7 +100,9 @@ test('escapes content and attributes, rejects executable links and unsafe format
 
 test('keeps plain text literal and labels unsupported content and attachments without loading them', () => {
   assert.equal(render('Line one\n<script>literal</script>'),
-    '<div class="jira-text">Line one\n&lt;script&gt;literal&lt;/script&gt;</div>');
+    '<p>Line one</p>\n<p>&lt;script&gt;literal&lt;/script&gt;</p>');
+  assert.equal(render('# <img src=x onerror=alert(1)>\n- <script>literal</script>'),
+    '<h1>&lt;img src=x onerror=alert(1)&gt;</h1>\n<ul>\n<li>&lt;script&gt;literal&lt;/script&gt;</li>\n</ul>');
   const html = render(node('doc', [
     node('extension', [text('Keep this content')]),
     node('mediaSingle', [node('media', [], { alt: 'Screenshot.png', url: 'https://example.com/image' })]),

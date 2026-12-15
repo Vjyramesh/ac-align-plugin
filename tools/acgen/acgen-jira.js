@@ -143,6 +143,7 @@ export class JiraConnection {
         // eslint-disable-next-line no-await-in-loop -- Each page requires the previous cursor.
         page = await this.client.listTools(cursor ? { cursor } : {});
       } catch (error) {
+        if (error.backend) throw error;
         throw new Error(jiraErrorMessage(error));
       }
       tools.push(...page.tools);
@@ -160,6 +161,7 @@ export class JiraConnection {
     try {
       result = await this.client.callTool({ name: 'getAccessibleAtlassianResources', arguments: {} });
     } catch (error) {
+      if (error.backend) throw error;
       throw new Error(jiraErrorMessage(error));
     }
     const resources = toolData(result);
@@ -399,6 +401,15 @@ export class JiraConnection {
     if (key === 'create') this.attempted = false;
   }
 
+  async verifyPage(input, signal) {
+    if (!this.cloudId || !this.client.verifyPage) throw new Error('Connect Jira through the updated Cloudflare Worker before verifying.');
+    return this.client.verifyPage(input, signal);
+  }
+
+  async cancelVerification(requestId) {
+    return this.client.cancelVerification(requestId);
+  }
+
   async createIssue(input) {
     if (!this.cloudId || !this.createTool) throw new Error('Connect and test Jira MCP first.');
     if (this.attempted) throw new Error('Check Jira for an existing issue before allowing another creation.');
@@ -446,13 +457,33 @@ export function backendOrigin(value) {
   return url.origin;
 }
 
+const SESSION_STORAGE_KEY = 'acgen-jira-session-v1';
+
+function sessionStorageAction(action) {
+  try {
+    return action(window.sessionStorage);
+  } catch {
+    throw new Error('Browser tab storage is unavailable. Jira sign-in cannot be remembered or cleared across reloads in this browser context.');
+  }
+}
+
+export function forgetJiraSession() {
+  sessionStorageAction((storage) => storage.removeItem(SESSION_STORAGE_KEY));
+}
+
+export function rememberJiraSession(connection) {
+  const { origin, session } = connection.client;
+  const record = JSON.stringify({ origin: backendOrigin(origin), session });
+  sessionStorageAction((storage) => storage.setItem(SESSION_STORAGE_KEY, record));
+}
+
 export class JiraBridgeClient {
   constructor(origin, session) {
     this.origin = backendOrigin(origin);
     this.session = session;
   }
 
-  async request(path, method, body) {
+  async request(path, method, body, { signal, timeout = 95000 } = {}) {
     let response;
     try {
       response = await fetch(`${this.origin}${path}`, {
@@ -464,9 +495,13 @@ export class JiraBridgeClient {
         body: body ? JSON.stringify(body) : undefined,
         credentials: 'omit',
         redirect: 'error',
-        signal: AbortSignal.timeout(95000),
+        signal: AbortSignal.any([
+          ...(signal ? [signal] : []),
+          AbortSignal.timeout(timeout),
+        ]),
       });
-    } catch {
+    } catch (error) {
+      if (signal?.aborted) throw error;
       throw new Error('The Jira Cloudflare Worker is unreachable. Check its URL, deployment, and allowed plugin origins.');
     }
     let data;
@@ -496,12 +531,48 @@ export class JiraBridgeClient {
     await this.request('/acknowledge', 'POST', { key });
   }
 
+  async verifyPage(input, signal) {
+    return this.request('/verify', 'POST', input, { signal, timeout: 190000 });
+  }
+
+  async cancelVerification(requestId) {
+    return this.request('/verify/cancel', 'POST', { requestId }, { timeout: 10000 });
+  }
+
   async close() {
     try {
       await this.request('/session', 'DELETE');
     } finally {
       this.session = '';
     }
+  }
+}
+
+export async function restoreJira() {
+  const saved = sessionStorageAction((storage) => storage.getItem(SESSION_STORAGE_KEY));
+  if (!saved) return undefined;
+  let record;
+  try {
+    record = JSON.parse(saved);
+    if (!record || backendOrigin(record.origin) !== record.origin
+      || typeof record.session !== 'string' || !/^[a-f0-9]{64}$/.test(record.session)) {
+      throw new Error('Invalid saved session.');
+    }
+  } catch {
+    forgetJiraSession();
+    throw new Error('The saved Jira session was invalid and has been cleared. Connect Jira again.');
+  }
+  const connection = new JiraConnection(new JiraBridgeClient(record.origin, record.session));
+  try {
+    await connection.inspect();
+    return connection;
+  } catch (error) {
+    if ([401, 403].includes(error.code)) {
+      forgetJiraSession();
+      throw new Error('The saved Jira session expired or was revoked. Connect Jira again.');
+    }
+    // Keep the handle on transport failures so a temporary outage does not sign the user out.
+    throw error;
   }
 }
 

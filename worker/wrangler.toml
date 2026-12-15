@@ -12,6 +12,12 @@ PLUGIN_ORIGINS = "https://da.live"
 PLUGIN_AEM_PROJECT = "ac-align-plugin--vjyramesh"
 ALLOW_LOCAL_PLUGIN_ORIGINS = "true"
 JIRA_SITE = "https://vjyramesh.atlassian.net"
+VERIFICATION_PAGE_ORIGINS = "https://main--ac-align-plugin--vjyramesh.aem.page,https://main--ac-align-plugin--vjyramesh.aem.live"
+VERIFICATION_ASSET_ORIGINS = ""
+VERIFICATION_DAILY_LIMIT = "3"
+
+[browser]
+binding = "BROWSER"
 
 [[durable_objects.bindings]]
 name = "JIRA_SESSIONS"

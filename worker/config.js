@@ -37,6 +37,18 @@ export function allowsPluginOrigin(config, value) {
     && site.endsWith(suffix) && /^[a-z0-9][a-z0-9-]*$/.test(site.slice(0, -suffix.length));
 }
 
+function verificationOrigins(value = '') {
+  return new Set(value.split(',').map((item) => item.trim()).filter(Boolean).map((item) => {
+    const parsed = new URL(origin(item));
+    if (parsed.protocol !== 'https:' || !parsed.hostname.includes('.')
+      || /^[\d.]+$/.test(parsed.hostname) || parsed.hostname.startsWith('[')
+      || /(?:^|\.)(?:localhost|local|internal)$/.test(parsed.hostname)) {
+      throw new HttpError(503, 'Verification origins must be explicit public HTTPS origins, not local hosts or IP addresses.');
+    }
+    return parsed.origin;
+  }));
+}
+
 export function configuration(env) {
   if (!env.PUBLIC_ORIGIN) throw new HttpError(503, 'Set PUBLIC_ORIGIN to the deployed Worker origin.');
   const publicOrigin = origin(env.PUBLIC_ORIGIN);
@@ -59,6 +71,10 @@ export function configuration(env) {
     || Buffer.from(key, 'base64').length !== 32) {
     throw new HttpError(503, 'Configure SESSION_ENCRYPTION_KEY as a Worker secret containing 32 random base64-encoded bytes.');
   }
+  const dailyLimit = env.VERIFICATION_DAILY_LIMIT || '3';
+  if (!/^\d+$/.test(dailyLimit) || Number(dailyLimit) < 1 || Number(dailyLimit) > 100) {
+    throw new HttpError(503, 'VERIFICATION_DAILY_LIMIT must be an integer from 1 to 100.');
+  }
   return {
     publicOrigin,
     allowedOrigins,
@@ -66,6 +82,9 @@ export function configuration(env) {
     aemProject,
     site,
     encryptionKey: Buffer.from(key, 'base64'),
+    verificationOrigins: verificationOrigins(env.VERIFICATION_PAGE_ORIGINS),
+    verificationAssetOrigins: verificationOrigins(env.VERIFICATION_ASSET_ORIGINS),
+    verificationDailyLimit: Number(dailyLimit),
     callback: `${publicOrigin}/oauth/callback`,
     cookieName: publicOrigin.startsWith('https:') ? '__Host-acgen-jira-oauth' : 'acgen-jira-oauth',
   };
