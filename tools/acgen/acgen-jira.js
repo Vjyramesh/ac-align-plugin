@@ -89,46 +89,10 @@ export function summarizeIssues(issues) {
   return { ...counts, percent: counts.total ? Math.round((counts.done / counts.total) * 100) : 0 };
 }
 
-export function issueArguments(schema, {
-  cloudId, projectKey, issueType, summary, draft,
-}) {
-  if (!/^[A-Z][A-Z0-9_]*$/.test(projectKey) || !issueType.trim()
-    || !summary.trim() || summary.length > 255 || !draft.trim() || draft.length > 32000) {
-    throw new Error('Enter a project key, issue type, summary (up to 255 characters), and draft (up to 32,000 characters).');
-  }
-  const properties = schema?.properties || {};
-  const args = { cloudId };
-  if (properties.fields?.type === 'object') {
-    args.fields = {
-      project: { key: projectKey },
-      issuetype: { name: issueType.trim() },
-      summary: summary.trim(),
-      description: asDocument(draft),
-    };
-  } else if (properties.projectKey && properties.summary && properties.description
-    && (properties.issueTypeName || properties.issueType)) {
-    args.projectKey = projectKey;
-    args[properties.issueTypeName ? 'issueTypeName' : 'issueType'] = issueType.trim();
-    args.summary = summary.trim();
-    if (properties.description.type === 'string') args.description = draft;
-    else if (properties.description.type === 'object') args.description = asDocument(draft);
-    else throw new Error('This Jira MCP description schema is not supported by the plugin.');
-  } else {
-    throw new Error('This Jira MCP creation schema is not supported by the plugin.');
-  }
-  const missing = (schema.required || []).filter((name) => !(name in args));
-  if (missing.length) {
-    throw new Error('This Jira tool requires additional fields that the plugin does not support.');
-  }
-  return args;
-}
-
 export class JiraConnection {
   constructor(client) {
     this.client = client;
     this.cloudId = undefined;
-    this.createTool = undefined;
-    this.attempted = false;
     this.tools = new Map();
     this.writeLocks = new Set();
   }
@@ -151,11 +115,10 @@ export class JiraConnection {
       if (cursor && seen.has(cursor)) throw new Error('Jira returned a repeated tool-list cursor.');
       seen.add(cursor);
     } while (cursor);
-    this.createTool = tools.find((tool) => tool.name === 'createJiraIssue');
     this.tools = new Map(tools.map((tool) => [tool.name, tool]));
     if (!this.hasTool('getAccessibleAtlassianResources')
-      || !['createJiraIssue', 'getJiraIssue', 'searchJiraIssuesUsingJql'].some((name) => this.hasTool(name))) {
-      throw new Error('Your connection must expose getAccessibleAtlassianResources and Jira read or write tools. Check app authorization.');
+      || !['getJiraIssue', 'searchJiraIssuesUsingJql'].some((name) => this.hasTool(name))) {
+      throw new Error('Your connection must expose getAccessibleAtlassianResources and Jira read tools. Check app authorization.');
     }
     let result;
     try {
@@ -398,7 +361,6 @@ export class JiraConnection {
   async acknowledgeWrite(key) {
     if (this.client.acknowledgeWrite) await this.client.acknowledgeWrite(key);
     this.writeLocks.delete(key);
-    if (key === 'create') this.attempted = false;
   }
 
   async verifyPage(input, signal) {
@@ -410,32 +372,8 @@ export class JiraConnection {
     return this.client.cancelVerification(requestId);
   }
 
-  async createIssue(input) {
-    if (!this.cloudId || !this.createTool) throw new Error('Connect and test Jira MCP first.');
-    if (this.attempted) throw new Error('Check Jira for an existing issue before allowing another creation.');
-    const args = issueArguments(this.createTool.inputSchema, { ...input, cloudId: this.cloudId });
-    // Lock before the write: a lost response does not mean Jira failed to create the issue.
-    this.attempted = true;
-    let result;
-    try {
-      result = await this.client.callTool({
-        name: this.createTool.name,
-        arguments: args,
-      }, undefined, { timeout: 60000 });
-    } catch (error) {
-      throw new Error(`${jiraErrorMessage(error)} Creation may have succeeded; check Jira before retrying.`);
-    }
-    const data = toolData(result);
-    const key = data.key || data.issue?.key;
-    if (typeof key !== 'string' || !/^[A-Z][A-Z0-9_]*-\d+$/.test(key)) {
-      throw new Error('Jira did not return a valid issue key. Creation may have succeeded; check Jira before retrying.');
-    }
-    return { key, url: `${JIRA_SITE}/browse/${key}` };
-  }
-
   async close() {
     this.cloudId = undefined;
-    this.createTool = undefined;
     this.tools.clear();
     this.writeLocks.clear();
     await this.client.close();

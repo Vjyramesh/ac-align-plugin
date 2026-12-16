@@ -1,8 +1,9 @@
-# Acceptance Criteria Studio
+# Acceptance Criteria Review
 
-A DA.live library plugin that uses Google Gemini to turn meeting notes into
-component/block details, implementation tasks with acceptance criteria, viewport
-requirements, design details, and open questions.
+A DA.live library plugin for reviewing existing Jira acceptance criteria against
+rendered pages, with live Lighthouse Performance and SEO audits through Google
+PageSpeed Insights. Meeting-note generation, document insertion, and new Jira
+ticket creation have been removed, including creation access in the Worker bridge.
 The build-free interface uses Adobe Spectrum Web Components (not React Spectrum),
 loaded as browser ES modules from esm.sh.
 The loader explicitly registers Spectrum's core theme alongside the light color
@@ -19,11 +20,7 @@ The plugin has a desktop sidebar and compact navigation on smaller screens:
   In Progress, and To Do totals from Jira. Progress uses status categories, not
   story points or an inferred blocked status. It includes only issues accessible
   to the connected account.
-- **Create AC & Jira ticket** on Overview opens the existing PDF/Word upload,
-  Gemini generation, draft review, and single Jira issue creation flow in a
-  scrollable modal. Close or Escape preserves the draft. Closing is disabled
-  while processing; generation can still be cancelled using Cancel.
-  **Jira connection settings** opens Settings and Back returns to the modal.
+- **Review acceptance criteria** on Overview opens Jira work items.
 - **Jira work items** shows a paginated Jira list for the configured scope, with
   text/key search and an issue-type filter when metadata is available.
   Selecting a ticket opens its live details in a scrollable modal. Available
@@ -36,14 +33,15 @@ The plugin has a desktop sidebar and compact navigation on smaller screens:
   preview/published page using Cloudflare Browser Rendering and Gemini.
   Reports include a score out of 100, met/missing/incorrect/unverifiable AC lists,
   recommendations, and desktop/mobile screenshot evidence.
-- **Page quality** previews Lighthouse categories, SEO, a proposed target of 90,
-  and prioritized recommendations.
+- **Page quality** runs live Lighthouse Performance and SEO audits for a public
+  URL, with mobile/desktop selection, a configurable target (default 90), and
+  findings from the actual run.
 - The **settings gear** opens the existing Jira connection controls. Back returns
-  to the workspace you came from; navigating does not clear the current draft.
+  to the workspace you came from; navigating does not clear review reports.
 
 Jira screens start empty, not with sample tickets. Refresh explicitly to fetch
 external Jira changes; there is no issue polling or push subscription.
-Fetched issues, drafts, and workspace scope remain in page memory only. The opaque
+Fetched issues, reports, audit keys, and workspace scope remain in page memory only. The opaque
 application-session handle and Worker origin are saved in tab-scoped `sessionStorage`
 so reloading the same plugin origin can resume the existing Jira connection
 without another sign-in. No Atlassian OAuth tokens or Gemini keys are stored in
@@ -55,9 +53,40 @@ The overview reads every search page before showing totals. Missing pagination
 metadata, repeated pages, incomplete status data, and scopes exceeding the
 10,000-item safety limit produce an error instead of partial progress.
 
-**Page quality remains a design preview.** Its illustrative scores and findings
-are not derived from the selected issue or page. The plugin does not run
-Lighthouse or post verification findings to Jira.
+No sample scores or fallback reports are displayed. Neither verification nor
+quality findings are posted to Jira automatically.
+
+### Performance and SEO audits
+
+1. Open **Page quality**. Jira sign-in and a Gemini key are not required.
+2. Use the current DA document's main-branch preview or enter a public HTTPS
+   preview/published URL. Preview saved DA changes first. Google cannot audit
+   localhost, private networks, authenticated pages, or unsaved editor changes.
+3. Choose **Mobile** or **Desktop** and a whole-number target from 0 to 100.
+4. Optionally enter a development **PageSpeed Insights API key**. If Google
+   rejects an anonymous request or its quota is exhausted, enable the PageSpeed
+   Insights API in Google Cloud and supply a key. Restrict it to that API and your
+   plugin origins and apply quotas. This is separate from the Gemini key.
+5. Confirm permission to send the public page URL to Google and let Google load
+   the page. Click **Run Performance & SEO audit**.
+
+The browser calls Google's PageSpeed Insights v5 API directly, requesting only
+`performance` and `seo`. The optional key is sent in the `x-goog-api-key` header,
+not the URL, and never stored. No Jira description or DA credentials are sent.
+Google loads the public page and its resources using Lighthouse, independently
+of the read-only restrictions used by AC verification. Use non-sensitive public
+pages and review Google's data-handling terms.
+
+Each category score is `round(100 × Lighthouse category score)`. Reports show
+the requested and final audited URLs, device, run time, Lighthouse version,
+warnings, and actual failed audits/manual or unscored review items. Failed audits
+are ordered by audit score, then category weight. Scores reflect one lab run,
+can vary, do not certify field Core Web Vitals, and do not guarantee search rankings.
+Changing the URL, device, target, or key invalidates the report and consent.
+Quota, network, invalid-response, and Lighthouse runtime failures display no scores.
+No automatic retries are made. **Cancel** stops waiting locally; Google may finish
+an already-started run. Requests time out after two minutes.
+**Clear audit** removes the report and PageSpeed key without disconnecting Jira.
 
 ### Hosted AC verification
 
@@ -115,7 +144,7 @@ pending model requests. If cancellation cannot be confirmed, the UI warns that
 the remote run may continue until its three-minute deadline.
 Reports and screenshots remain in memory and are cleared when the issue/page
 changes or Jira disconnects. They are not written to persistent Worker storage.
-**Clear all** also clears the verification key. The browser always closes after
+Disconnecting also clears the verification key. The browser always closes after
 the run; no cookies, screenshots, or browser sessions are reused between users.
 
 Development regression tests use local Chromium and mocked Gemini/Jira responses.
@@ -135,26 +164,10 @@ AEM CLI below, or any local static server for standalone testing. Jira sign-in
 also requires the deployed Cloudflare Worker described below; no local backend
 server is needed.
 
-1. Open `http://localhost:3000/tools/acgen/index.html` when using the AEM CLI.
-   The plugin opens on Overview; click **Create AC & Jira ticket** to open
-   the creation workflow.
-2. Enter a development Gemini API key and a model ID available to that key
-   (the editable initial value is `gemini-2.5-flash`; change it if unavailable).
-3. Upload one PDF or Word (`.docx`) meeting-notes file, up to 10 MiB.
-   Include design and viewport context in the document. PDFs are sent directly
-   to Gemini, including embedded visuals; use a model that supports PDF input.
-   Word text is extracted locally with the pinned, integrity-checked Mammoth
-   browser reader loaded from jsDelivr. Word images are not included, and extracted
-   text is limited to 60,000 characters. Legacy `.doc` files are not supported.
-   The plugin does not fetch design links.
-4. Confirm permission to send that input to Google and generate a draft.
-5. Review the preview, edit the draft if needed, and copy or download it.
-   Inside the DA library, insert the reviewed draft at the editor cursor.
-   File or title/model changes mark the draft
-   as stale and disable insertion until regenerated.
-
-Missing requirements are recorded as open questions/TBDs rather than invented
-breakpoints or design specifications. Always review AI-generated output.
+Open `http://localhost:3000/tools/acgen/index.html` when using the AEM CLI.
+The plugin opens on Overview. Connect Jira in Settings and select a scope, then
+use **Review acceptance criteria** to select an existing ticket. Use **Page quality**
+independently to audit a public page. No upload or creation workflow is available.
 
 ### Register in DA.live
 
@@ -172,25 +185,22 @@ hash in the DA editor URL, with the AEM CLI running on port 3000. The relative
 plugin path then resolves to `http://localhost:3000/tools/acgen/index.html`.
 The [DA SDK documentation](https://www.aem.live/docs/ew/developing/apps-plugins)
 also describes fullscreen app testing with `ref=local`. In standalone/fullscreen
-mode, use copy/download; document insertion requires the editor library host.
+mode, enter a public page URL manually when document context is unavailable.
 
 ### Development-only credentials and data
 
-The API key, selected file, and draft are held only in the current page; they are not
-stored in local/session storage or committed. **Clear all** clears them. Requests
-go directly to Google's Gemini REST API over HTTPS, using `x-goog-api-key`
-rather than a URL parameter. DA authentication tokens are never sent to Google.
-Only the entered title and selected file's content are sent, after explicit consent.
-PDF bytes are sent inline, not uploaded through Google's persistent Files API.
-For Word files, only extracted text is sent; parsing happens in the browser,
-not on jsDelivr. Selecting a file alone does not send its contents to Gemini.
-Do not use confidential/personal information or a production API key.
+Audit keys and reports are held only in the current page, never browser storage
+or committed files. AC verification forwards its Gemini key and consented evidence
+through the authenticated Worker. Page quality sends only its URL and optional
+PageSpeed key directly to Google. DA authentication tokens are never sent to Google.
+Disconnect Jira clears both review reports and keys. Do not use
+confidential/personal information or production API keys.
 
 A browser API key is visible in developer tools and cannot be kept secret.
-Restrict the key to the Gemini API and your development origins, apply quotas,
+Restrict each key to its required Google API and your development origins, apply quotas,
 and revoke it after testing. Review Google's applicable data-handling terms.
-Before production, replace the direct request with an authenticated server-side
-proxy, secret management, authorization, rate limits, and approved data policies.
+Before production, use approved credential management, authorization, rate limits,
+and data policies.
 
 ### Jira MCP connection in the plugin
 
@@ -231,27 +241,12 @@ up another Worker; do not regenerate the existing secret for normal updates.
    authorization, and account/project permissions. The old MCP API-token
    authentication admin setting is not needed for this OAuth flow.
 4. Choose a project or sprint and apply the scope to load Overview and the issue
-   list. To create a ticket, click **Back to AC creation** when opened from the creation modal, or return
-   to Overview and click **Create AC & Jira ticket**. The connection,
-   selected file, draft, and issue fields are preserved when switching views.
-   Generate and review your criteria. Select an accessible Jira project from
-   the **Select Jira project** dropdown; each option shows its key and name and
-   fills the **project key** field. You can still enter the key manually if
-   project discovery is unavailable. **Settings > Reload projects** refreshes
-   the dropdown and preserves the selected key when it remains available.
-   Enter an available **issue type** (for example Task or Story) and a summary.
-   The plugin does not assume which project or issue types exist on your site.
-5. Confirm the destination and draft, then click **Create Jira issue**.
-   The edited draft becomes the description of **one** issue. It does not create
-   subtasks, upload the original PDF/Word file, or populate
-   custom acceptance-criteria fields.
-6. Follow the returned issue link. Within the current page session, creation is locked after a write attempt,
-   including failures where the outcome is uncertain. Check Jira for duplicates
-   before explicitly allowing another creation. No automatic write retry is made.
+   list. Open an existing issue to review its description and acceptance criteria,
+   edit it, or run **Verify acceptance criteria**. Creating new tickets is not supported.
 
 The plugin checks the server-advertised schema and reports unsupported required
 fields rather than silently dropping them. Jira project-specific required fields
-may still cause rejection. Drafts sent to Jira are limited to 32,000 characters.
+may still cause rejection. Replacement descriptions are limited to 32,000 characters.
 The browser and Worker share a response parser for Atlassian v2 `data` envelopes
 and accessible-site `cloudId` values, with support for legacy direct responses
 and `id` fields. The configured Jira site must still match an accessible site;
@@ -376,7 +371,7 @@ expired records are rejected immediately on access and pruned using Durable
 Object alarms and sign-in cleanup. Previous local-backend sessions are not
 migrated; sign in again after switching to the Worker.
 
-**Disconnect Jira** and **Clear all** remove the saved tab handle and delete the
+**Disconnect Jira** removes the saved tab handle and deletes the
 backend session when reachable.
 If deletion fails, the UI reports that failure while clearing its local handle;
 the server session remains until expiry/cleanup. Disconnect does not revoke the
@@ -387,8 +382,8 @@ Jira tools. Browser verification has a separate exact-origin allowlist and is no
 an arbitrary URL proxy. It also persists write-attempt locks
 and requires explicit acknowledgements before uncertain writes can be retried.
 
-Allow browser access to the Worker, `esm.sh` (Spectrum), and `cdn.jsdelivr.net`
-(Word reader). Allow the backend to access Atlassian's MCP and advertised OAuth
+Allow browser access to the Worker, `esm.sh` (Spectrum), and `www.googleapis.com`
+(PageSpeed Insights). Allow the backend to access Atlassian's MCP and advertised OAuth
 endpoints. Use approved dependencies and non-sensitive development data.
 
 ### Validation
@@ -396,7 +391,7 @@ endpoints. Use approved dependencies and non-sensitive development data.
 Run the focused automated checks:
 
 ```sh
-node --test test/acgen.test.cjs test/acgen-jira.test.cjs test/acgen-jira-session.test.cjs
+node --test test/acgen-*.test.cjs
 npm test --prefix worker
 npx --no-install eslint 'tools/acgen/*.js' 'worker/**/*.js' scripts/jira-mcp.js
 npx --no-install stylelint 'tools/acgen/*.css'
@@ -408,14 +403,14 @@ encrypted sessions, restricted tools/site/origin, and write locks. Worker tests
 also dry-run the deployment bundle and exercise OAuth and concurrent writes in
 Cloudflare's actual local Workers runtime, including SQLite persistence across
 runtime restarts and the Cloudflare-compatible schema validator. Existing
-Jira workflow and Gemini/file tests remain in place. Browser checks use mocked
+Jira review, Gemini verification, and PageSpeed tests cover the supported flows. Browser checks use mocked
 backend responses; real Atlassian consent and Jira writes require verification
 with your account and its permissions.
 
 ### Plugin validation
 
 ```sh
-node --test test/acgen.test.cjs test/acgen-jira.test.cjs
+node --test test/acgen-*.test.cjs
 npx eslint "tools/acgen/*.js"
 npx stylelint "tools/acgen/*.css"
 ```

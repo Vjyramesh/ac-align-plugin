@@ -108,9 +108,6 @@
   font-size: var(--spectrum-body-size-xs, 12px);
 }
 
-.acgen form,
-.acgen #results,
-.acgen #jira,
 .acgen #settings-view {
   margin: var(--spectrum-spacing-600, 24px) 0;
   padding: var(--spectrum-spacing-600, 24px);
@@ -229,32 +226,6 @@
   border-bottom: 1px solid var(--spectrum-gray-300, #dadada);
 }
 
-.acgen .workflow-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  margin: 24px 0;
-  padding: 0;
-  list-style: none;
-}
-
-.acgen .workflow-steps li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--spectrum-gray-700, #505050);
-  font-size: 12px;
-}
-
-.acgen .workflow-steps span {
-  display: grid;
-  width: 24px;
-  height: 24px;
-  place-items: center;
-  border: 1px solid var(--spectrum-gray-400, #b1b1b1);
-  border-radius: 50%;
-}
-
 .acgen .section-heading {
   display: flex;
   flex-wrap: wrap;
@@ -342,23 +313,6 @@
 .acgen .issue-dialog .issue-detail {
   margin: 0;
   border: 0;
-}
-
-.acgen .creation-dialog {
-  width: min(940px, calc(100% - 32px));
-}
-
-.acgen .creation-content {
-  padding: 24px;
-}
-
-.acgen .creation-heading {
-  position: sticky;
-  z-index: 1;
-  top: 0;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--spectrum-gray-300, #dadada);
-  background: var(--spectrum-gray-50, #fff);
 }
 
 .acgen .dashboard-panels {
@@ -650,7 +604,9 @@
   margin: 16px 0;
 }
 
-.acgen #verification-run-context {
+.acgen #verification-run-context,
+.acgen #quality-run-context,
+.acgen #quality-findings {
   overflow-wrap: anywhere;
 }
 
@@ -738,6 +694,10 @@
   margin: 20px 0;
 }
 
+.acgen #quality-report .quality-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .acgen .metric-card {
   padding: 20px;
 }
@@ -765,7 +725,7 @@
 
 .acgen .recommendations li {
   display: grid;
-  grid-template-columns: 100px minmax(0, 1fr) auto;
+  grid-template-columns: 100px minmax(0, 1fr);
   gap: 16px;
   align-items: start;
   padding: 20px 0;
@@ -792,48 +752,11 @@
   margin-top: 32px;
 }
 
-.acgen fieldset {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
 .acgen label {
   display: block;
   margin: var(--spectrum-spacing-400, 16px) 0 var(--spectrum-spacing-75, 6px);
   color: var(--spectrum-gray-700, #505050);
   font-size: var(--spectrum-body-size-xs, 12px);
-}
-
-.acgen input[type="file"] {
-  width: 100%;
-  padding: var(--spectrum-spacing-100, 8px);
-  border: 1px solid var(--spectrum-gray-400, #b1b1b1);
-  border-radius: var(--spectrum-corner-radius-100, 4px);
-  background: var(--spectrum-gray-50, #fff);
-  color: inherit;
-  font: inherit;
-}
-
-.acgen input[type="file"]::file-selector-button {
-  margin-right: var(--spectrum-spacing-200, 12px);
-  padding: var(--spectrum-spacing-75, 6px) var(--spectrum-spacing-400, 16px);
-  border: 2px solid var(--spectrum-gray-800, #222);
-  border-radius: var(--spectrum-corner-radius-100, 4px);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.acgen input[type="file"]::file-selector-button:hover {
-  background: var(--spectrum-gray-200, #e6e6e6);
-}
-
-.acgen input[type="file"]:disabled::file-selector-button {
-  cursor: default;
 }
 
 .acgen :focus-visible {
@@ -863,19 +786,11 @@
   font-weight: 700;
 }
 
-.acgen .result-heading,
 .acgen .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spectrum-spacing-100, 8px);
-}
-
-.acgen .result-heading h2 {
-  margin: 0;
-}
-
-.acgen .actions {
   margin-top: var(--spectrum-spacing-600, 24px);
 }
 
@@ -886,30 +801,6 @@
   border-radius: var(--spectrum-corner-radius-100, 4px);
   background: var(--spectrum-red-100, #ffebe7);
   color: var(--spectrum-red-1100, #930000);
-}
-
-.acgen .preview {
-  margin-top: var(--spectrum-spacing-600, 24px);
-  padding-top: var(--spectrum-spacing-100, 8px);
-  border-top: 1px solid var(--spectrum-gray-300, #dadada);
-  overflow-wrap: anywhere;
-}
-
-.acgen .preview h1 {
-  font-size: var(--spectrum-heading-size-l, 28px);
-}
-
-.acgen .preview h2 {
-  margin-top: var(--spectrum-spacing-600, 24px);
-  font-size: var(--spectrum-heading-size-m, 22px);
-}
-
-.acgen .preview li {
-  margin-bottom: var(--spectrum-spacing-75, 6px);
-}
-
-.acgen #draft {
-  --mod-textfield-font-family: ui-monospace, monospace;
 }
 
 .acgen a {
@@ -997,16 +888,9 @@
     padding: var(--spectrum-spacing-400, 16px);
   }
 
-  .acgen form,
-  .acgen #results,
-  .acgen #jira,
   .acgen #settings-view,
   .acgen .panel {
     padding: var(--spectrum-spacing-400, 16px);
-  }
-
-  .acgen .creation-content {
-    padding: 12px;
   }
 
   .acgen .issue-list {
@@ -1027,7 +911,7 @@
   }
 
   .acgen .recommendations li {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
 

@@ -11,7 +11,6 @@ export default async function loadSpectrum() {
     import('https://esm.sh/@spectrum-web-components/checkbox@1.12.0/sp-checkbox.js'),
     import('https://esm.sh/@spectrum-web-components/field-label@1.12.0/sp-field-label.js'),
     import('https://esm.sh/@spectrum-web-components/divider@1.12.0/sp-divider.js'),
-    import('https://esm.sh/@spectrum-web-components/progress-circle@1.12.0/sp-progress-circle.js'),
   ]);
   /* eslint-enable import/no-unresolved */
 }

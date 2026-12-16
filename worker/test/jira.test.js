@@ -318,10 +318,12 @@ test('restricts tools/site/origin and retains uncertain-write locks until explic
   const id = connected.session;
   const catalog = await f.service.rpc(id, pluginOrigin, { method: 'tools/list' });
   assert.equal(catalog.tools.some((tool) => tool.name === 'deleteJiraIssue'), false);
+  assert.equal(catalog.tools.some((tool) => tool.name === 'createJiraIssue'), false);
   const request = (name, args = {}) => ({
     method: 'tools/call', params: { name, arguments: { cloudId: 'target-cloud', ...args } },
   });
   await assert.rejects(f.service.rpc(id, pluginOrigin, request('deleteJiraIssue')), /not allowed/);
+  await assert.rejects(f.service.rpc(id, pluginOrigin, request('createJiraIssue')), /not allowed/);
   await assert.rejects(f.service.rpc(id, pluginOrigin, request('getJiraIssue', { cloudId: 'wrong-cloud' })), /site is not allowed/);
   await assert.rejects(f.service.rpc(id, 'https://untrusted.example', request('getJiraIssue')), /missing or expired/);
   f.failWrites();
@@ -334,18 +336,16 @@ test('restricts tools/site/origin and retains uncertain-write locks until explic
   assert.equal(f.calls.filter((call) => call.name === 'addOrEditJiraIssueComment').length, 2);
 });
 
-test('locks creation even after success and serializes concurrent issue writes', async (t) => {
+test('rejects creation acknowledgements and serializes concurrent issue writes', async (t) => {
   const f = await fixture(t);
   const { connected } = await f.login();
   const request = {
     method: 'tools/call',
-    params: { name: 'createJiraIssue', arguments: { cloudId: 'target-cloud' } },
+    params: { name: 'editJiraIssue', arguments: { cloudId: 'target-cloud', issueIdOrKey: 'WEB-1', fields: { summary: 'Reviewed' } } },
   };
   await f.service.rpc(connected.session, pluginOrigin, request);
-  await assert.rejects(f.service.rpc(connected.session, pluginOrigin, request), /previous Jira write/);
-  await f.service.acknowledge(connected.session, pluginOrigin, 'create');
-  await f.service.rpc(connected.session, pluginOrigin, request);
-  assert.equal(f.calls.filter((call) => call.name === 'createJiraIssue').length, 2);
+  await assert.rejects(f.service.acknowledge(connected.session, pluginOrigin, 'create'), /Invalid Jira write/);
+  assert.equal(f.calls.filter((call) => call.name === 'editJiraIssue').length, 1);
   await f.store.exclusive(connected.session, async () => {
     await assert.rejects(f.service.rpc(connected.session, pluginOrigin, request), /Another Jira operation/);
   });

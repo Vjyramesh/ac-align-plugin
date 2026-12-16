@@ -1,4 +1,4 @@
-import { draftToHTML } from './acgen-api.js';
+import draftToHTML from './acgen-api.js';
 
 function escapeHTML(value) {
   return String(value ?? '').replace(/&/g, '&amp;')

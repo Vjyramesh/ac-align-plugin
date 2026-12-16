@@ -17,7 +17,7 @@ const READ_TOOLS = new Set([
   'listJiraIssueComments',
 ]);
 const WRITE_TOOLS = new Set([
-  'createJiraIssue', 'editJiraIssue', 'transitionJiraIssue',
+  'editJiraIssue', 'transitionJiraIssue',
   'addOrEditJiraIssueComment', 'addCommentToJiraIssue',
 ]);
 
@@ -37,7 +37,7 @@ export class OAuthProvider {
 
   get clientMetadata() {
     return {
-      client_name: 'AC Generator DA.live plugin',
+      client_name: 'AC Review DA.live plugin',
       redirect_uris: [this.redirectUrl],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
@@ -305,9 +305,9 @@ export function createJiraService(config, store, dependencies = {}) {
       }
       if (args.cloudId !== session.cloudId) throw new HttpError(403, 'The requested Jira site is not allowed.');
       const write = WRITE_TOOLS.has(name);
-      const key = name === 'createJiraIssue' ? 'create' : args.issueIdOrKey || args.issueKey || args.issueId;
+      const key = args.issueIdOrKey || args.issueKey || args.issueId;
       if (write) {
-        if (typeof key !== 'string' || !/^(create|[A-Z][A-Z0-9_]*-\d+)$/.test(key)) {
+        if (typeof key !== 'string' || !/^[A-Z][A-Z0-9_]*-\d+$/.test(key)) {
           throw new HttpError(400, 'A valid Jira issue key is required for this write.');
         }
         if (session.locks.includes(key)) throw new HttpError(409, 'Check the previous Jira write before acknowledging another attempt.');
@@ -319,7 +319,7 @@ export function createJiraService(config, store, dependencies = {}) {
         undefined,
         { timeout: 60000 },
       ));
-      if (write && key !== 'create') {
+      if (write) {
         const response = data(result);
         if (response?.error || response?.success === false) throw new HttpError(502, 'Jira rejected the write. Review the ticket before retrying.');
         session.locks = session.locks.filter((locked) => locked !== key);
@@ -330,7 +330,7 @@ export function createJiraService(config, store, dependencies = {}) {
   }
 
   async function acknowledge(id, pluginOrigin, key) {
-    if (typeof key !== 'string' || !/^(create|[A-Z][A-Z0-9_]*-\d+)$/.test(key)) {
+    if (typeof key !== 'string' || !/^[A-Z][A-Z0-9_]*-\d+$/.test(key)) {
       throw new HttpError(400, 'Invalid Jira write acknowledgement.');
     }
     return authenticated(id, pluginOrigin, async (session) => {
