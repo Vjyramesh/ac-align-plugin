@@ -15,6 +15,17 @@ const checkProperties = [
   'aria-expanded', 'aria-label', 'visible', 'focused', 'overflow-y', 'scroll-y', 'url',
 ];
 const maxActions = 24;
+const viewports = [
+  {
+    id: 'desktop', label: 'Desktop', width: 1440, height: 900,
+  },
+  {
+    id: 'tablet', label: 'Tablet', width: 768, height: 1024,
+  },
+  {
+    id: 'mobile', label: 'Mobile', width: 390, height: 844,
+  },
+];
 const planSchema = object({
   criteria: array(object({ criterion: text })),
   actions: array({
@@ -34,6 +45,27 @@ const planSchema = object({
     },
   }),
 });
+const matrixPlanSchema = object({
+  criteria: array(object({
+    criterion: text,
+    viewportIds: array({ type: 'STRING', enum: viewports.map(({ id }) => id) }),
+    requiresInteraction: { type: 'BOOLEAN' },
+  })),
+  runs: array(object({
+    viewportId: { type: 'STRING', enum: viewports.map(({ id }) => id) },
+    actions: {
+      ...planSchema.properties.actions,
+      items: {
+        ...planSchema.properties.actions.items,
+        required: [...planSchema.properties.actions.items.required, 'criterionIds'],
+        properties: {
+          ...planSchema.properties.actions.items.properties,
+          criterionIds: array({ type: 'INTEGER' }),
+        },
+      },
+    },
+  })),
+});
 const resultSchema = object({
   findings: array(object({
     id: { type: 'INTEGER' },
@@ -41,6 +73,17 @@ const resultSchema = object({
     evidence: text,
     evidenceIds: array(text),
     recommendation: text,
+  })),
+});
+const matrixResultSchema = object({
+  viewportReports: array(object({
+    viewportId: { type: 'STRING', enum: viewports.map(({ id }) => id) },
+    findings: array(object({
+      ...resultSchema.properties.findings.items.properties,
+      status: {
+        type: 'STRING', enum: ['met', 'missing', 'incorrect', 'unverifiable', 'not_applicable'],
+      },
+    })),
   })),
 });
 const instructions = `You verify acceptance criteria using only supplied evidence.
@@ -148,14 +191,43 @@ export function validatePlan(plan, description) {
   return plan;
 }
 
-export function scoreReport(plan, result, captures) {
+export function validateMatrixPlan(plan, description) {
+  if (!Array.isArray(plan?.runs) || plan.runs.length !== viewports.length
+    || new Set(plan.runs.map((run) => run.viewportId)).size !== viewports.length) {
+    throw new VerificationError('Verification requires a unique desktop, tablet, and mobile plan.');
+  }
+  if (!Array.isArray(plan.criteria) || plan.criteria.some((criterion) => (
+    typeof criterion.requiresInteraction !== 'boolean'
+    || !Array.isArray(criterion.viewportIds) || !criterion.viewportIds.length
+    || new Set(criterion.viewportIds).size !== criterion.viewportIds.length
+    || criterion.viewportIds.some((id) => !viewports.some((viewport) => viewport.id === id))
+  ))) {
+    throw new VerificationError('Every criterion requires its applicable viewports and interaction scope.');
+  }
+  for (const run of plan.runs) {
+    if (!viewports.some(({ id }) => id === run.viewportId)) {
+      throw new VerificationError('Verification returned an unsupported viewport.');
+    }
+    validatePlan({ criteria: plan.criteria, actions: run.actions }, description);
+    for (const action of run.actions) {
+      if (!Array.isArray(action.criterionIds) || !action.criterionIds.length
+        || action.criterionIds.some((id) => !Number.isInteger(id) || !plan.criteria[id - 1])) {
+        throw new VerificationError('Every interaction must reference valid acceptance criteria.');
+      }
+    }
+  }
+  return plan;
+}
+
+export function scoreReport(plan, result, captures, { allowNotApplicable = false } = {}) {
   if (!Array.isArray(result?.findings) || result.findings.length !== plan.criteria.length) {
     throw new VerificationError('Verification did not cover every extracted AC. No score was produced.');
   }
   const ids = new Set();
   const findings = result.findings.map((finding) => {
     if (!Number.isInteger(finding.id) || !plan.criteria[finding.id - 1] || ids.has(finding.id)
-      || !['met', 'missing', 'incorrect', 'unverifiable'].includes(finding.status)
+      || !['met', 'missing', 'incorrect', 'unverifiable',
+        ...(allowNotApplicable ? ['not_applicable'] : [])].includes(finding.status)
       || typeof finding.evidence !== 'string' || !finding.evidence.trim()
       || finding.evidence.length > 3000 || typeof finding.recommendation !== 'string'
       || finding.recommendation.length > 3000 || !Array.isArray(finding.evidenceIds)
@@ -167,11 +239,86 @@ export function scoreReport(plan, result, captures) {
     return { ...finding, criterion: plan.criteria[finding.id - 1].criterion };
   }).sort((a, b) => a.id - b.id);
   const counts = {
+    met: 0,
+    missing: 0,
+    incorrect: 0,
+    unverifiable: 0,
+    ...(allowNotApplicable ? { not_applicable: 0 } : {}),
+  };
+  findings.forEach((finding) => { counts[finding.status] += 1; });
+  return {
+    findings,
+    counts,
+    score: findings.length === counts.not_applicable
+      ? null : Math.round((100 * counts.met) / (findings.length - (counts.not_applicable || 0))),
+  };
+}
+
+export function scoreMatrixReport(plan, result, captures) {
+  const reports = result?.viewportReports;
+  if (!Array.isArray(reports) || reports.length !== viewports.length
+    || new Set(reports.map((report) => report.viewportId)).size !== viewports.length) {
+    throw new VerificationError('Verification must report every criterion on all three viewports.');
+  }
+  const viewportReports = viewports.map((viewport) => {
+    const resultForViewport = result.viewportReports.find(
+      (report) => report.viewportId === viewport.id,
+    );
+    const evidence = captures.filter((capture) => capture.viewportId === viewport.id);
+    const report = scoreReport(plan, resultForViewport, evidence, { allowNotApplicable: true });
+    report.findings.forEach((finding) => {
+      const criterion = plan.criteria[finding.id - 1];
+      if (criterion.viewportIds.includes(viewport.id) === (finding.status === 'not_applicable')) {
+        throw new VerificationError('Viewport findings contradict the planned criterion applicability.');
+      }
+      const relevant = evidence.filter(
+        (capture) => capture.action?.criterionIds.includes(finding.id),
+      );
+      const failed = relevant.some(
+        (capture) => capture.assertions.some((check) => check.passed === false),
+      );
+      const incomplete = relevant.some((capture) => capture.actionError
+        || capture.assertions.some((check) => check.passed === null));
+      if (finding.status === 'met' && (failed || incomplete)) {
+        throw new VerificationError('A criterion was marked met despite failed or incomplete checks.');
+      }
+      if (finding.status === 'met' && relevant.length
+        && !finding.evidenceIds.some((id) => relevant.some((capture) => capture.id === id))) {
+        throw new VerificationError('Interactive criteria require referenced interaction evidence.');
+      }
+      if (finding.status === 'met' && criterion.requiresInteraction
+        && !relevant.some((capture) => capture.action.type !== 'inspect'
+          && capture.assertions.some((check) => check.passed === true))) {
+        throw new VerificationError('Interactive criteria cannot pass without measured browser assertions.');
+      }
+    });
+    return { ...viewport, ...report };
+  });
+  const priority = ['incorrect', 'missing', 'unverifiable', 'met'];
+  const findings = plan.criteria.map(({ criterion }, index) => {
+    const perViewport = viewportReports.map((report) => ({
+      viewportId: report.id, ...report.findings[index],
+    }));
+    const applicable = perViewport.filter((finding) => finding.status !== 'not_applicable');
+    const status = priority.find((value) => applicable.some((finding) => finding.status === value))
+      || 'unverifiable';
+    return {
+      id: index + 1,
+      criterion,
+      status,
+      evidence: perViewport.map((finding) => `${finding.viewportId}: ${finding.evidence}`).join('\n'),
+      evidenceIds: [...new Set(perViewport.flatMap((finding) => finding.evidenceIds))],
+      recommendation: perViewport.filter((finding) => finding.recommendation)
+        .map((finding) => `${finding.viewportId}: ${finding.recommendation}`).join('\n'),
+      viewportFindings: perViewport,
+    };
+  });
+  const counts = {
     met: 0, missing: 0, incorrect: 0, unverifiable: 0,
   };
   findings.forEach((finding) => { counts[finding.status] += 1; });
   return {
-    findings, counts, score: Math.round((100 * counts.met) / findings.length),
+    viewportReports, findings, counts, score: Math.round((100 * counts.met) / findings.length),
   };
 }
 
@@ -300,12 +447,9 @@ export async function verifyPage(input, {
   signal.addEventListener('abort', closeOnAbort, { once: true });
   try {
     signal.throwIfAborted();
-    const context = await browser.newContext({
-      viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', acceptDownloads: false,
-    });
     const { origin } = new URL(url);
     let blockedRequests = 0;
-    await context.route('**/*', async (route) => {
+    const restrictRequest = async (route) => {
       const request = route.request();
       const target = new URL(request.url());
       const pageNavigation = request.isNavigationRequest();
@@ -314,22 +458,12 @@ export async function verifyPage(input, {
         blockedRequests += 1;
         await route.abort();
       } else await route.continue();
-    });
-    await context.routeWebSocket('**/*', (socket) => socket.close());
-    const page = await context.newPage();
-    page.setDefaultTimeout(5000);
-    let navigationResponse = null;
-    page.on('response', (response) => {
-      if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) {
-        navigationResponse = { url: response.url(), status: response.status(), ok: response.ok() };
-      }
-    });
-    page.on('dialog', (dialog) => dialog.dismiss());
-    const response = await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
-    if (!response?.ok()) throw new VerificationError(`The selected page could not load (${response?.status() || 'no response'}). Check preview publication and access.`);
+    };
+    let runtime;
     const captures = [];
     const capture = async (label, checks = [], action = null, actionError = null) => {
       signal.throwIfAborted();
+      const { page, viewport } = runtime;
       const assertions = await captureChecks(page, checks);
       const state = await page.locator('body').evaluate((body) => {
         const doc = body.ownerDocument;
@@ -367,23 +501,67 @@ export async function verifyPage(input, {
         label,
         url: page.url(),
         viewport: page.viewportSize(),
+        viewportId: viewport.id,
         action,
         actionError,
         assertions,
         state,
-        navigationResponse,
+        navigationResponse: runtime.navigationResponse,
         ...dom,
         screenshot: screenshot.toString('base64'),
       });
     };
-    await capture('Desktop full page');
+    const runtimes = [];
+    for (const viewport of viewports) {
+      signal.throwIfAborted();
+      // eslint-disable-next-line no-await-in-loop -- Isolate each viewport's session and state.
+      const context = await browser.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        serviceWorkers: 'block',
+        acceptDownloads: false,
+      });
+      // eslint-disable-next-line no-await-in-loop -- Apply identical restrictions to every context.
+      await context.route('**/*', restrictRequest);
+      // eslint-disable-next-line no-await-in-loop -- Block sockets in every context.
+      await context.routeWebSocket('**/*', (socket) => socket.close());
+      // eslint-disable-next-line no-await-in-loop -- Each viewport gets its own document.
+      const page = await context.newPage();
+      page.setDefaultTimeout(5000);
+      runtime = { page, viewport, navigationResponse: null };
+      const current = runtime;
+      page.on('response', (response) => {
+        if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) {
+          current.navigationResponse = {
+            url: response.url(), status: response.status(), ok: response.ok(),
+          };
+        }
+      });
+      page.on('dialog', (dialog) => dialog.dismiss());
+      // eslint-disable-next-line no-await-in-loop -- Load each initial viewport.
+      const response = await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
+      if (!response?.ok()) throw new VerificationError(`The ${viewport.label} page could not load (${response?.status() || 'no response'}). Check preview publication and access.`);
+      // eslint-disable-next-line no-await-in-loop -- Capture baselines before planning.
+      await capture(`${viewport.label} full page`);
+      runtimes.push(runtime);
+    }
     const options = { apiKey: input.apiKey, model: input.model, signal };
     const evidence = () => captures.map(({ screenshot, ...item }) => item);
-    const plan = validatePlan(await modelRequest(options, JSON.stringify({
+    const plan = validateMatrixPlan(await modelRequest(options, JSON.stringify({
       task: `Extract EVERY independently testable acceptance criterion from the ticket description.
 Quote each criterion verbatim (do not paraphrase), exclude task titles and open questions/TBDs.
 Return 1-50 criteria, or an empty array if none exist. Do not silently truncate.
-Plan at most 24 sequential steps covering relevant interactive ACs. Execution starts on desktop.
+Return exactly one run for each viewportId: desktop (1440x900), tablet (768x1024),
+mobile (390x844). Each run starts in a separate fresh browser context at that viewport.
+Plan up to 24 sequential steps PER run covering all applicable interactive ACs.
+Test shared behavior independently on ALL THREE viewports; mobile/tablet menus on BOTH
+tablet and mobile. Apply desktop-only ACs only where the ticket breakpoint applies.
+Every action must include criterionIds (1-based extracted criterion IDs it checks).
+For each criterion include viewportIds where it applies and requiresInteraction:
+true for behavior requiring clicks, keyboard/focus movement, scrolling, resize transitions
+or link navigation; false only for static visual/content observations.
+Shared criteria MUST list all three viewportIds. Restrict device-specific criteria only
+when explicitly required by the ticket's viewport/breakpoint scope.
+Do not repeat the desktop plan blindly: use each viewport's baseline DOM and screenshot.
 Use viewport (width 320-1920, height 480-1080), click/hover on visible tabs, disclosure buttons
 with aria-expanded OR aria-controls, or details summaries outside forms; press only Escape,
 Tab or Shift+Tab; focus only safe buttons or tabindex targets outside forms/links; inspect a
@@ -406,29 +584,38 @@ No forms, submissions, authentication, text entry, arbitrary JavaScript or write
 Return zero actions if no safe relevant interactions exist.`,
       ticket: input.description,
       evidence: evidence(),
-    }), planSchema, captures.map((item) => item.screenshot)), input.description);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await capture('Mobile full page');
-    await page.setViewportSize({ width: 1440, height: 900 });
+      viewports,
+    }), matrixPlanSchema, captures.map((item) => item.screenshot)), input.description);
     const interactionPolicy = { allowNavigation: input.allowNavigation === true, origin };
-    for (const action of plan.actions) {
-      signal.throwIfAborted();
-      try {
-        // eslint-disable-next-line no-await-in-loop -- Browser actions must execute in sequence.
-        await safeInteraction(page, action, interactionPolicy);
-      } catch (error) {
-        if (signal.aborted) throw error;
-        const label = `Check not completed: ${action.purpose}. ${error.message}`;
-        // eslint-disable-next-line no-await-in-loop -- Capture the failed check.
-        await capture(label, [], action, error.message);
-        // eslint-disable-next-line no-continue -- Do not mislabel a failed check.
-        continue;
+    for (const current of runtimes) {
+      runtime = current;
+      const run = plan.runs.find((item) => item.viewportId === current.viewport.id);
+      for (const action of run.actions) {
+        signal.throwIfAborted();
+        try {
+          // eslint-disable-next-line no-await-in-loop -- Execute independent sequences.
+          await safeInteraction(runtime.page, action, interactionPolicy);
+        } catch (error) {
+          if (signal.aborted) throw error;
+          const label = `${current.viewport.label} check not completed: ${action.purpose}`;
+          // eslint-disable-next-line no-await-in-loop -- Capture failed steps.
+          await capture(`${label}. ${error.message}`, [], action, error.message);
+          // eslint-disable-next-line no-continue -- Failed steps must not be presented as success.
+          continue;
+        }
+        const label = `${current.viewport.label} ${action.type}: ${action.purpose}`;
+        // eslint-disable-next-line no-await-in-loop -- Capture state after every action.
+        await capture(label, action.checks, action);
       }
-      // eslint-disable-next-line no-await-in-loop -- Capture the exact state after each action.
-      await capture(`${action.type}: ${action.purpose}`, action.checks, action);
     }
     const result = await modelRequest(options, JSON.stringify({
-      task: `Evaluate every numbered criterion exactly once. Use IDs 1..N in findings.
+      task: `Return exactly one viewportReport for EACH desktop, tablet, mobile viewportId.
+Evaluate every numbered criterion exactly once PER viewport. Use IDs 1..N in findings.
+Use only evidence with the matching viewportId; resizing within a run is transition
+evidence for that run, not evidence of independent coverage in another run.
+Use not_applicable ONLY for criteria explicitly restricted to a different device or
+breakpoint; explain why. Shared criteria apply to all three viewports.
+Missing interaction coverage is unverifiable, NEVER not_applicable or met.
 Use met only with positive evidence of the full criterion. Differentiate missing,
 incorrect and unverifiable. Reference evidenceIds (E1 etc.) for every finding.
 Images follow in capture order and show the full page at each named viewport width.
@@ -442,13 +629,14 @@ For link flows require the configured destination URL and a successful destinati
 (or captured same-document fragment change); a visible href alone does not prove navigation.
 Blocked requests may prevent correct functionality: mark affected checks unverifiable.
 This is a fresh unauthenticated browser with no editor credentials. Do not claim to
-verify backend permissions, persisted data, or cross-page flows. Give fixes for failures.`,
+verify backend permissions, persisted data, or unexecuted cross-page flows. Give fixes for failures.`,
       criteria: plan.criteria.map((item, index) => ({ id: index + 1, ...item })),
       evidence: evidence(),
+      viewports,
       blockedRequests,
-    }), resultSchema, captures.map((item) => item.screenshot));
+    }), matrixResultSchema, captures.map((item) => item.screenshot));
     return {
-      ...scoreReport(plan, result, captures),
+      ...scoreMatrixReport(plan, result, captures),
       url,
       checkedAt: new Date().toISOString(),
       blockedRequests,

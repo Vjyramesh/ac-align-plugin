@@ -124,7 +124,7 @@
       </section>
 
       <section id="verification-view" class="workspace-view" aria-labelledby="verification-title" hidden>
-        <div class="preview-notice"><strong>Browser-based AC verification</strong><p>Uses the selected Jira issue description, desktop/mobile screenshots, and sequential menu, keyboard, focus, resize, and runtime state checks. AI judgments require review; untested requirements are marked unverifiable.</p></div>
+        <div class="preview-notice"><strong>Browser-based AC verification</strong><p>Runs Playwright checks independently on desktop (1440x900), tablet (768x1024), and mobile (390x844). Compares captured interactions and runtime assertions with the selected ticket's ACs. AI judgments require review; untested requirements are marked unverifiable.</p></div>
         <div class="section-heading"><h2 id="verification-title">Check the page against the ticket</h2><sp-button variant="secondary" data-workspace="work-items">Choose Jira ticket</sp-button></div>
         <div class="panel">
           <div class="verification-context"><div><p class="eyebrow">SELECTED JIRA TICKET</p><strong data-selected-ticket>No ticket selected. Choose a ticket from Jira work items.</strong></div><span class="badge">AI-assisted browser checks</span></div>
@@ -148,6 +148,7 @@
             <section class="panel score-summary" aria-label="Acceptance criteria score">
               <p class="eyebrow">AC SCORE</p><div class="score-ring"><strong><span id="verification-score"></span><small>/ 100</small></strong></div><h3 id="verification-summary"></h3>
               <p class="hint">Score = met criteria / all extracted criteria × 100, rounded. Missing, incorrect, and unverifiable criteria earn no points. This is AI-assisted evidence review, not certification.</p>
+              <div id="verification-viewport-reports"></div>
             </section>
             <section class="panel" aria-label="Criterion-level findings">
               <h3 id="verification-met-title">Taken care of</h3><ol id="verification-met" class="findings-list"></ol>
@@ -158,7 +159,7 @@
           </div>
           <section class="panel" aria-labelledby="verification-evidence-title">
             <h3 id="verification-evidence-title">Selected page / captured browser evidence</h3>
-            <p class="hint">Screenshots show actual captured viewports. Expand each capture to review the tested state.</p>
+            <p class="hint">Evidence is grouped by desktop, tablet, and mobile runs. Expand each capture to review the actual viewport, tested state, and assertions. An AC passes overall only when it passes on every applicable viewport.</p>
             <div id="verification-captures"></div>
             <p id="verification-network-note" class="hint"></p>
             <p class="hint">Only the selected issue description is checked; dedicated custom AC fields are not mapped. Review the extracted AC list for completeness. Authentication, form submissions, write actions, and backend persistence are not tested. No Jira writes are performed.</p>

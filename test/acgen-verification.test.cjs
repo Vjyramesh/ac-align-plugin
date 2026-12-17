@@ -7,6 +7,26 @@ const { chromium } = require('playwright');
 
 let core;
 let frontend;
+const viewportIds = ['desktop', 'tablet', 'mobile'];
+const matrixPlan = (criteria, actions) => ({
+  criteria: criteria.map((criterion) => ({
+    viewportIds, requiresInteraction: false, ...criterion,
+  })),
+  runs: viewportIds.map((viewportId) => ({
+    viewportId,
+    actions: actions.map((action) => ({ ...action, criterionIds: action.criterionIds || [1] })),
+  })),
+});
+const matrixResult = (findings, evidence) => ({
+  viewportReports: viewportIds.map((viewportId) => ({
+    viewportId,
+    findings: findings.map((finding) => ({
+      ...finding,
+      evidenceIds: evidence.filter((capture) => capture.viewportId === viewportId)
+        .map((capture) => capture.id),
+    })),
+  })),
+});
 before(async () => {
   core = await import('../worker/verification-core.js');
   const source = await readFile(new URL('../tools/acgen/acgen-verification.js', `file://${__filename}`), 'utf8');
@@ -79,6 +99,62 @@ test('validates bounded interaction sequences and rejects unsupported keys, size
   assert.throws(() => core.validatePlan({
     criteria: [{ criterion: 'Menu works.' }], actions: Array(25).fill(viewport),
   }, 'Menu works.'), /24 interaction steps/);
+  const matrix = matrixPlan([{ criterion: 'Menu works.' }], [viewport]);
+  core.validateMatrixPlan(matrix, 'Menu works.');
+  assert.throws(() => core.validateMatrixPlan({
+    ...matrix, runs: matrix.runs.slice(1),
+  }, 'Menu works.'), /unique desktop/);
+  assert.throws(() => core.validateMatrixPlan({
+    ...matrix, runs: matrix.runs.map((run) => ({ ...run, actions: [viewport] })),
+  }, 'Menu works.'), /reference valid/);
+});
+
+test('scores all applicable viewports conservatively and rejects false-positive or cross-viewport evidence', () => {
+  const plan = matrixPlan([
+    { criterion: 'Menu works.' },
+    { criterion: 'Desktop layout.', viewportIds: ['desktop'] },
+  ], []);
+  const captures = viewportIds.map((viewportId, index) => ({
+    id: `E${index + 1}`, viewportId, assertions: [], action: null,
+  }));
+  const findings = plan.criteria.map(({ criterion }, index) => ({
+    id: index + 1, status: 'met', evidence: criterion, evidenceIds: [], recommendation: '',
+  }));
+  const result = matrixResult(findings, captures);
+  result.viewportReports[1].findings[0].status = 'incorrect';
+  result.viewportReports[1].findings[1].status = 'not_applicable';
+  result.viewportReports[2].findings[1].status = 'not_applicable';
+  const report = core.scoreMatrixReport(plan, result, captures);
+  assert.equal(report.score, 50);
+  assert.deepEqual(report.viewportReports.map((item) => item.score), [100, 0, 100]);
+  assert.equal(report.findings[0].status, 'incorrect');
+  assert.equal(report.findings[1].status, 'met');
+  assert.throws(() => core.scoreMatrixReport(plan, {
+    viewportReports: result.viewportReports.slice(1),
+  }, captures), /all three viewports/);
+  const wrongEvidence = structuredClone(result);
+  wrongEvidence.viewportReports[1].findings[0].evidenceIds = ['E1'];
+  assert.throws(() => core.scoreMatrixReport(plan, wrongEvidence, captures), /unreferenced evidence/);
+  const passing = matrixResult(findings, captures);
+  passing.viewportReports[1].findings[1].status = 'not_applicable';
+  passing.viewportReports[2].findings[1].status = 'not_applicable';
+  for (const observation of [false, null]) {
+    const contradicted = captures.map((capture) => ({
+      ...capture, action: { criterionIds: [1] }, assertions: [{ passed: observation }],
+    }));
+    assert.throws(() => core.scoreMatrixReport(plan, passing, contradicted), /failed or incomplete/);
+  }
+  const desktopPlan = matrixPlan([{ criterion: 'Desktop only.', viewportIds: ['desktop'] }], []);
+  const desktopResult = matrixResult([findings[0]], captures);
+  desktopResult.viewportReports[1].findings[0].status = 'not_applicable';
+  desktopResult.viewportReports[2].findings[0].status = 'not_applicable';
+  assert.equal(core.scoreMatrixReport(desktopPlan, desktopResult, captures).viewportReports[1].score, null);
+  const interactivePlan = matrixPlan([{ criterion: 'Menu works.', requiresInteraction: true }], []);
+  assert.throws(() => core.scoreMatrixReport(interactivePlan,
+    matrixResult([findings[0]], captures), captures), /without measured/);
+  const inconsistent = matrixResult(findings, captures);
+  inconsistent.viewportReports[0].findings[0].status = 'not_applicable';
+  assert.throws(() => core.scoreMatrixReport(plan, inconsistent, captures), /applicability/);
 });
 
 test('captures complete mobile, dropdown, keyboard, focus, resize and opted-in link sequences on the boilerplate header', async (t) => {
@@ -171,9 +247,6 @@ test('captures complete mobile, dropdown, keyboard, focus, resize and opted-in l
     step('focus', '#outside', 'Focus leaves desktop navigation', [
       check(first, 'aria-expanded', 'false'), check('#outside', 'focused', 'true'),
     ]),
-    step('inspect', '#nav', 'Record failed and unmeasurable assertions', [
-      check('#nav', 'visible', 'false'), check('#absent', 'visible', 'true'),
-    ]),
     step('navigate', '#destination', 'Follow authored destination', [
       check('body', 'url', `${origin}/destination`),
     ]),
@@ -189,30 +262,46 @@ test('captures complete mobile, dropdown, keyboard, focus, resize and opted-in l
       calls += 1;
       if (calls === 1) {
         assert.match(JSON.parse(prompt).task, /Navigation is opted in/);
-        return { criteria: [{ criterion: 'Header interactions work.' }], actions };
+        assert.deepEqual(JSON.parse(prompt).evidence.map((capture) => capture.viewportId), viewportIds);
+        const plan = matrixPlan([{
+          criterion: 'Header interactions work.', requiresInteraction: true,
+        }], []);
+        plan.runs[0].actions = actions.map((action) => ({ ...action, criterionIds: [1] }));
+        for (const run of plan.runs.slice(1)) {
+          run.actions = [...actions.slice(1, 10), actions.at(-1)]
+            .map((action) => ({ ...action, criterionIds: [1] }));
+        }
+        return plan;
       }
       const { evidence } = JSON.parse(prompt);
-      assert.equal(evidence.length, actions.length + 2);
-      for (const capture of evidence.slice(2, -2)) {
+      assert.equal(evidence.length, actions.length + 23);
+      for (const capture of evidence.slice(3)) {
         assert.equal(capture.actionError, null, capture.label);
         for (const assertion of capture.assertions) {
           assert.equal(assertion.passed, true, JSON.stringify({ label: capture.label, assertion }));
         }
       }
-      assert.deepEqual(evidence.at(-2).assertions.map((item) => item.passed), [false, null]);
       assert.equal(evidence.at(-1).assertions[0].passed, true);
       assert.equal(evidence.at(-1).navigationResponse.ok, true);
       assert.equal(evidence.at(-1).navigationResponse.url, `${origin}/destination`);
-      assert.ok(evidence[3].state.expanded.some((item) => item.id === 'nav' && item.expanded === 'true'));
-      assert.equal(evidence[3].state.bodyOverflowY, 'hidden');
-      return { findings: [{
+      assert.ok(evidence[4].state.expanded.some((item) => item.id === 'nav' && item.expanded === 'true'));
+      assert.equal(evidence[4].state.bodyOverflowY, 'hidden');
+      for (const viewportId of ['tablet', 'mobile']) {
+        const initial = evidence.find((capture) => capture.viewportId === viewportId && !capture.action);
+        assert.equal(initial.state.bodyOverflowY, 'auto');
+        assert.ok(evidence.some((capture) => capture.viewportId === viewportId
+          && capture.action?.purpose === 'Open mobile menu'
+          && capture.state.bodyOverflowY === 'hidden'));
+      }
+      return matrixResult([{
         id: 1, status: 'met', evidence: 'Fixture sequence captured.',
         evidenceIds: ['E4'], recommendation: '',
-      }] };
+      }], evidence);
     },
   });
   assert.equal(report.url, `${origin}/page`);
-  assert.ok(report.captures[3].assertions.every((item) => item.passed));
+  assert.deepEqual(report.viewportReports.map((item) => item.score), [100, 100, 100]);
+  assert.ok(report.captures[4].assertions.every((item) => item.passed));
 });
 
 test('keeps navigation opt-in and rejects unsafe browser targets and keyboard actions', async (t) => {
@@ -244,8 +333,13 @@ test('captures real desktop/mobile pages and safe interactions while blocking wr
     response.setHeader('Content-Type', 'text/html');
     response.end(`<!doctype html><h1>Expense reports</h1>
       <details><summary id="details">Show details</summary><p>Approval details</p></details>
+      <p id="visits"></p>
       <form><button id="submit" type="submit">Submit expense</button></form>
-      <script>fetch('/write', { method: 'POST' }).catch(() => {});
+      <script>
+      const visits = Number(localStorage.getItem('visits') || 0) + 1;
+      localStorage.setItem('visits', visits);
+      document.getElementById('visits').textContent = 'Session visits: ' + visits;
+      fetch('/write', { method: 'POST' }).catch(() => {});
       fetch('https://not-allowed.invalid/track').catch(() => {});</script>`);
   });
   server.listen(0, '127.0.0.1');
@@ -265,31 +359,34 @@ test('captures real desktop/mobile pages and safe interactions while blocking wr
       assert.equal(options.apiKey, 'fixture-key');
       assert.ok(images.every((image) => Buffer.from(image, 'base64')[0] === 0xff));
       if (calls === 1) {
-        assert.equal(images.length, 1);
-        return {
-          criteria: [{ criterion: 'Shows expense reports.' }, { criterion: 'Details open when selected.' }],
-          actions: [
-            { type: 'click', selector: '#details', purpose: 'Open details' },
-            { type: 'click', selector: '#submit', purpose: 'Try forbidden submit' },
+        assert.equal(images.length, 3);
+        for (const capture of JSON.parse(prompt).evidence) {
+          assert.match(capture.text, /Session visits: 1/);
+        }
+        return matrixPlan(
+          [{ criterion: 'Shows expense reports.' }, { criterion: 'Details open when selected.' }],
+          [
+            { type: 'click', selector: '#details', purpose: 'Open details', criterionIds: [2] },
+            { type: 'click', selector: '#submit', purpose: 'Try forbidden submit', criterionIds: [2] },
           ],
-        };
+        );
       }
       const data = JSON.parse(prompt);
-      assert.equal(images.length, 4);
-      assert.ok(data.evidence[2].html.includes('<details open="">'));
-      assert.match(data.evidence[3].label, /Check not completed/);
+      assert.equal(images.length, 9);
+      assert.ok(data.evidence[3].html.includes('<details open="">'));
+      assert.match(data.evidence[4].label, /check not completed/);
       assert.ok(data.blockedRequests >= 2);
-      return {
-        findings: [1, 2].map((id) => ({
-          id, status: 'met', evidence: 'Observed fixture heading and expanded details.',
-          evidenceIds: [id === 1 ? 'E1' : 'E3'], recommendation: '',
-        })),
-      };
+      return matrixResult([1, 2].map((id) => ({
+        id, status: id === 1 ? 'met' : 'unverifiable',
+        evidence: 'Observed heading; submit interaction blocked.',
+        evidenceIds: [], recommendation: '',
+      })), data.evidence);
     },
   });
   assert.equal(writes, 0);
-  assert.equal(report.score, 100);
-  assert.deepEqual(report.captures.map((item) => item.viewport.width), [1440, 390, 1440, 1440]);
+  assert.equal(report.score, 50);
+  assert.deepEqual(report.captures.map((item) => item.viewport.width),
+    [1440, 768, 390, 1440, 1440, 768, 768, 390, 390]);
   assert.ok(report.captures.every((capture) => capture.screenshot && !('html' in capture) && !('text' in capture)));
 });
 
@@ -353,10 +450,21 @@ test('verification UI submits the selected live issue, renders grouped results, 
           id: index + 1, criterion: `<script>Criterion ${index + 1}</script>`,
           status, evidence: 'Captured browser evidence.', evidenceIds: ['E1'], recommendation: 'Review.',
         })),
-        captures: [{
-          id: 'E1', label: 'Desktop full page', viewport: { width: 1440, height: 900 }, screenshot: '/9j/2Q==',
+        viewportReports: viewportIds.map((id, index) => ({
+          id, label: ['Desktop', 'Tablet', 'Mobile'][index],
+          width: [1440, 768, 390][index], height: [900, 1024, 844][index],
+          score: [100, 50, 50][index],
+          findings: ['met', index === 0 ? 'met' : 'incorrect'].map((status, criterionIndex) => ({
+            id: criterionIndex + 1, criterion: `Criterion ${criterionIndex + 1}`, status,
+            evidence: `${id} runtime evidence.`, evidenceIds: [`E${index + 1}`], recommendation: '',
+          })),
+        })),
+        captures: viewportIds.map((viewportId, index) => ({
+          id: `E${index + 1}`, label: `${viewportId} full page`, viewportId,
+          viewport: { width: [1440, 768, 390][index], height: [900, 1024, 844][index] },
+          screenshot: '/9j/2Q==',
           assertions: [{ selector: '#nav', property: 'visible', expected: 'true', actual: 'true', passed: true }],
-        }],
+        })),
       },
     });
   });
@@ -402,6 +510,11 @@ test('verification UI submits the selected live issue, renders grouped results, 
   assert.match(await page.locator('#verification-incorrect').textContent(), /Criterion 2/);
   assert.equal(await page.locator('#verification-report script').count(), 0);
   assert.match(await page.locator('#verification-captures').textContent(), /Passed: #nav visible/);
+  assert.equal(await page.locator('#verification-viewport-reports > section').count(), 3);
+  assert.match(await page.locator('#verification-viewport-reports').textContent(), /Tablet \(768 x 1024\)/);
+  assert.match(await page.locator('#verification-viewport-reports').textContent(), /Mobile \(390 x 844\)/);
+  assert.equal(await page.locator('#verification-captures > section').count(), 3);
+  assert.match(await page.locator('#verification-summary').textContent(), /all applicable viewports/);
   await page.evaluate(() => {
     const field = document.getElementById('verification-page');
     field.value = 'https://other.example/';
@@ -409,6 +522,7 @@ test('verification UI submits the selected live issue, renders grouped results, 
   });
   assert.equal(await page.locator('#verification-report').getAttribute('hidden'), '');
   assert.equal(await page.locator('#verification-captures img').count(), 0);
+  assert.equal(await page.locator('#verification-viewport-reports > section').count(), 0);
   await page.evaluate(() => {
     document.getElementById('verification-consent').checked = true;
     document.getElementById('verification-run').click();

@@ -37,6 +37,7 @@ export default function initVerification({
   function invalidate() {
     get('verification-report').hidden = true;
     get('verification-captures').replaceChildren();
+    get('verification-viewport-reports').replaceChildren();
     ['met', 'missing', 'incorrect', 'unverifiable'].forEach((status) => {
       get(`verification-${status}`).replaceChildren();
     });
@@ -72,7 +73,8 @@ export default function initVerification({
   function renderReport(report, issue) {
     if (!Number.isInteger(report.score) || report.score < 0 || report.score > 100
       || !Array.isArray(report.findings) || !report.findings.length
-      || !Array.isArray(report.captures) || !report.captures.length) {
+      || !Array.isArray(report.captures) || !report.captures.length
+      || !Array.isArray(report.viewportReports)) {
       throw new Error('The Cloudflare verifier returned an invalid report. No score is displayed.');
     }
     const labels = {
@@ -80,7 +82,37 @@ export default function initVerification({
       missing: 'Not implemented',
       incorrect: 'Implemented incorrectly',
       unverifiable: 'Could not verify',
+      not_applicable: 'Not applicable',
     };
+    const captureGroups = new Map();
+    if (report.viewportReports.length !== 3
+        || new Set(report.viewportReports.map((item) => item.id)).size !== 3) {
+      throw new Error('The verifier did not return all three viewport reports.');
+    }
+    report.viewportReports.forEach((viewport) => {
+      if (!['desktop', 'tablet', 'mobile'].includes(viewport.id)
+          || (viewport.score !== null && (!Number.isInteger(viewport.score)
+            || viewport.score < 0 || viewport.score > 100))
+          || !Array.isArray(viewport.findings)
+          || viewport.findings.length !== report.findings.length) {
+        throw new Error('The verifier returned an invalid viewport report.');
+      }
+      const section = element('section');
+      section.append(element('h4', `${viewport.label} (${viewport.width} x ${viewport.height})`));
+      section.append(element('p', viewport.score === null
+        ? 'Score: Not applicable' : `AC score: ${viewport.score} / 100`));
+      const list = element('ul');
+      viewport.findings.forEach((finding) => {
+        if (!Object.hasOwn(labels, finding.status)) throw new Error('Invalid viewport finding.');
+        list.append(element('li', `${labels[finding.status]}: ${finding.criterion} ${finding.evidence} Evidence: ${finding.evidenceIds.join(', ')}`));
+      });
+      section.append(list);
+      get('verification-viewport-reports').append(section);
+      const group = element('section');
+      group.append(element('h4', `${viewport.label} browser evidence`));
+      captureGroups.set(viewport.id, group);
+      get('verification-captures').append(group);
+    });
     report.findings.forEach((finding) => {
       if (!Object.hasOwn(labels, finding.status) || typeof finding.criterion !== 'string'
         || typeof finding.evidence !== 'string' || typeof finding.recommendation !== 'string'
@@ -97,6 +129,7 @@ export default function initVerification({
       get(`verification-${finding.status}`).append(item);
     });
     Object.entries(labels).forEach(([status, label]) => {
+      if (status === 'not_applicable') return;
       const list = get(`verification-${status}`);
       get(`verification-${status}-title`).textContent = `${label} (${list.children.length})`;
       if (!list.children.length) list.append(element('li', 'None.'));
@@ -122,10 +155,14 @@ export default function initVerification({
         });
         details.append(list);
       }
-      get('verification-captures').append(details);
+      details.querySelector('summary').textContent += ` (${capture.viewport.width} x ${capture.viewport.height})`;
+      if (captureGroups.size && !captureGroups.has(capture.viewportId)) {
+        throw new Error('Screenshot evidence has an invalid viewport run.');
+      }
+      captureGroups.get(capture.viewportId).append(details);
     });
     get('verification-score').textContent = report.score;
-    get('verification-summary').textContent = `${report.findings.filter((item) => item.status === 'met').length} of ${report.findings.length} extracted criteria met.`;
+    get('verification-summary').textContent = `${report.findings.filter((item) => item.status === 'met').length} of ${report.findings.length} extracted criteria met across all applicable viewports.`;
     get('verification-run-context').textContent = `${issue.key} / ${report.url} / ${report.checkedAt}`;
     get('verification-network-note').textContent = `${report.blockedRequests} requests blocked by read-only/origin restrictions. Affected functionality cannot be proven.`;
     get('verification-report').hidden = false;
@@ -167,7 +204,7 @@ export default function initVerification({
     get('verification-run').disabled = true;
     get('verification-cancel').hidden = false;
     invalidate();
-    get('verification-status').textContent = 'Refreshing the selected Jira issue, inspecting the page, and checking ACs. This can take up to three minutes...';
+    get('verification-status').textContent = 'Refreshing the selected Jira issue and running desktop, tablet, and mobile AC checks. This can take up to three minutes...';
     let cancelRemote;
     try {
       const url = verificationURL(get('verification-page').value.trim());

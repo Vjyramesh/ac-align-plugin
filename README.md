@@ -113,13 +113,21 @@ an already-started run. Requests time out after two minutes.
    completeness. No hardcoded findings or fallback scores are used.
 
 The browser starts without saved credentials. It captures the full page at
-1440×900 desktop and 390×844 mobile viewports, then executes up to 24 sequential
-checks: viewport changes, safe disclosure/tab clicks and hovers, Escape/Tab keys,
+1440×900 desktop, 768×1024 tablet, and 390×844 mobile viewports in separate fresh
+browser contexts. It plans and executes up to 24 sequential steps per viewport:
+viewport changes, safe disclosure/tab clicks and hovers, Escape/Tab keys,
 safe focus movement, bounded mouse-wheel scrolling, and inspection. Each step
 captures a screenshot, expanded states, active focus, computed body scrolling
 state, scroll offset, and any planned assertions.
 Assertions and their observed values are shown with the screenshot evidence.
-This supports mobile open/close, dropdown exclusivity, Escape/focus return,
+The UI shows each viewport's AC score and findings, with grouped browser evidence.
+Shared ACs are evaluated on all three viewports; device-specific ACs may be
+not applicable elsewhere, with a reason. A viewport score excludes not-applicable
+ACs (and shows no score when none apply). The overall score counts an AC as met
+only when it is met on every applicable viewport. Failed or unmeasurable assertions
+linked to an AC cannot be overridden by an AI "met" judgment; inconsistent reports
+are rejected without a score. Coverage gaps remain unverifiable.
+This supports mobile/tablet open/close, dropdown exclusivity, Escape/focus return,
 focus leaving navigation, and breakpoint reset sequences when the planner
 includes them. A screenshot or one passing assertion does not prove a full AC.
 **Also test same-origin navigation links** is off by default. Opt in to click
@@ -141,7 +149,7 @@ may open. Currently only this repository's main `.aem.page` and `.aem.live` orig
 are allowed. Add other branches, projects, or custom domains explicitly. This is
 separate from `PLUGIN_ORIGINS`, which controls who can call the Worker.
 
-Limits: 32,000 description characters, 50 extracted criteria, 24 interaction steps
+Limits: 32,000 description characters, 50 extracted criteria, 24 interaction steps per viewport
 (up to eight assertions each),
 16,000-pixel page height, 2 MiB per screenshot, one verification at a time, and
 three minutes per service request. `VERIFICATION_DAILY_LIMIT = "3"` limits browser
