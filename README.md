@@ -113,9 +113,19 @@ an already-started run. Requests time out after two minutes.
    completeness. No hardcoded findings or fallback scores are used.
 
 The browser starts without saved credentials. It captures the full page at
-1440×900 desktop and 390×844 mobile viewports and may click/hover up to four
-tabs, disclosure buttons, or details summaries outside forms. It does **not**
-submit forms, enter data, follow navigation links, sign in, modify DA content,
+1440×900 desktop and 390×844 mobile viewports, then executes up to 24 sequential
+checks: viewport changes, safe disclosure/tab clicks and hovers, Escape/Tab keys,
+safe focus movement, bounded mouse-wheel scrolling, and inspection. Each step
+captures a screenshot, expanded states, active focus, computed body scrolling
+state, scroll offset, and any planned assertions.
+Assertions and their observed values are shown with the screenshot evidence.
+This supports mobile open/close, dropdown exclusivity, Escape/focus return,
+focus leaving navigation, and breakpoint reset sequences when the planner
+includes them. A screenshot or one passing assertion does not prove a full AC.
+**Also test same-origin navigation links** is off by default. Opt in to click
+ordinary same-origin links and capture destination URLs and HTTP responses.
+Downloads, new windows, forms, and off-origin links are not permitted.
+The browser does **not** submit forms, enter data, sign in, modify DA content,
 or write to Jira. It blocks non-GET/HEAD/OPTIONS network requests, WebSockets,
 service workers, and off-origin navigation. Backend authorization, persistence,
 authenticated flows, unavailable reference designs, and other untested criteria
@@ -131,7 +141,8 @@ may open. Currently only this repository's main `.aem.page` and `.aem.live` orig
 are allowed. Add other branches, projects, or custom domains explicitly. This is
 separate from `PLUGIN_ORIGINS`, which controls who can call the Worker.
 
-Limits: 32,000 description characters, 50 extracted criteria, four interactions,
+Limits: 32,000 description characters, 50 extracted criteria, 24 interaction steps
+(up to eight assertions each),
 16,000-pixel page height, 2 MiB per screenshot, one verification at a time, and
 three minutes per service request. `VERIFICATION_DAILY_LIMIT = "3"` limits browser
 verification starts across all users to three per UTC day. The count and an

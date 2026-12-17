@@ -63,6 +63,180 @@ test('model failures do not produce success-shaped verification responses', asyn
   }
 });
 
+test('validates bounded interaction sequences and rejects unsupported keys, sizes, and assertions', () => {
+  const plan = (action) => ({ criteria: [{ criterion: 'Menu works.' }], actions: [action] });
+  const viewport = { type: 'viewport', selector: '', purpose: 'Mobile', width: 390, height: 844 };
+  assert.equal(core.validatePlan(plan(viewport), 'Menu works.').actions[0].width, 390);
+  for (const action of [
+    { ...viewport, width: 0 },
+    { ...viewport, height: 2000 },
+    { type: 'scroll', selector: 'body', purpose: 'Scroll', deltaY: 1001 },
+    { type: 'press', selector: '', purpose: 'Submit', key: 'Enter' },
+    { type: 'click', selector: '#menu', purpose: 'Open', checks: [
+      { selector: 'body', property: 'javascript', expected: 'true' },
+    ] },
+  ]) assert.throws(() => core.validatePlan(plan(action), 'Menu works.'), /unsupported/);
+  assert.throws(() => core.validatePlan({
+    criteria: [{ criterion: 'Menu works.' }], actions: Array(25).fill(viewport),
+  }, 'Menu works.'), /24 interaction steps/);
+});
+
+test('captures complete mobile, dropdown, keyboard, focus, resize and opted-in link sequences on the boilerplate header', async (t) => {
+  const header = await readFile(new URL('../blocks/header/header.js', `file://${__filename}`), 'utf8');
+  const css = await readFile(new URL('../blocks/header/header.css', `file://${__filename}`), 'utf8');
+  const nav = `<div><div class="default-content-wrapper"><a href="/">Brand</a></div></div>
+    <div><div class="default-content-wrapper"><ul>
+      <li>Products<ul><li><a href="/destination">Product</a></li></ul></li>
+      <li>Services<ul><li><a href="/destination">Service</a></li></ul></li>
+    </ul></div></div><div><a id="destination" href="/destination">Contact</a></div>`;
+  const server = createServer((request, response) => {
+    const resources = {
+      '/blocks/header/header.js': header,
+      '/scripts/aem.js': 'export const getMetadata = () => "";',
+      '/blocks/fragment/fragment.js': `export async function loadFragment() {
+        const main = document.createElement('main');
+        main.innerHTML = await (await fetch('/nav.plain.html')).text();
+        return main;
+      }`,
+      '/nav.plain.html': nav,
+    };
+    if (request.url in resources) {
+      response.setHeader('Content-Type', request.url.endsWith('.js') ? 'text/javascript' : 'text/html');
+      response.end(resources[request.url]);
+      return;
+    }
+    response.setHeader('Content-Type', 'text/html');
+    response.end(request.url === '/destination' ? '<!doctype html><h1>Destination</h1>'
+      : `<!doctype html><style>:root { --nav-height: 64px; --background-color: white; }
+        body { overflow-y: auto; } main { height: 2000px; } ${css}</style>
+        <button id="outside" type="button">Before navigation</button>
+        <header><div class="header"></div></header><main>Content</main>
+        <script type="module">
+          import decorate from '/blocks/header/header.js';
+          await decorate(document.querySelector('.header'));
+        </script>`);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const hamburger = '.nav-hamburger button';
+  const first = '.nav-drop:nth-child(1) > button';
+  const second = '.nav-drop:nth-child(2) > button';
+  const check = (selector, property, expected) => ({ selector, property, expected });
+  const closed = [
+    check('#nav', 'aria-expanded', 'false'),
+    check(hamburger, 'aria-label', 'Open navigation'),
+    check('body', 'overflow-y', 'auto'),
+  ];
+  const step = (type, selector, purpose, checks = []) => ({ type, selector, purpose, checks });
+  const size = (width, checks = []) => ({
+    ...step('viewport', '', `Resize to ${width}`, checks), width, height: 844,
+  });
+  const scroll = (deltaY, expected) => ({
+    ...step('scroll', 'body', 'Measure background scrolling', [
+      check('body', 'scroll-y', expected),
+    ]),
+    deltaY,
+  });
+  const actions = [
+    size(390),
+    step('click', hamburger, 'Open mobile menu', [
+      check('#nav', 'aria-expanded', 'true'),
+      check(hamburger, 'aria-label', 'Close navigation'),
+      check('body', 'overflow-y', 'hidden'),
+    ]),
+    scroll(400, '0'),
+    step('click', hamburger, 'Close mobile menu', closed),
+    scroll(400, '400'),
+    scroll(-400, '0'),
+    step('click', hamburger, 'Reopen for Escape'),
+    { ...step('press', '', 'Escape closes mobile and returns focus',
+      [...closed, check(hamburger, 'focused', 'true')]), key: 'Escape' },
+    step('click', hamburger, 'Reopen for keyboard focus leaving'),
+    { ...step('press', '', 'Tab out closes mobile',
+      [...closed, check('#outside', 'focused', 'true')]), key: 'Shift+Tab' },
+    step('click', hamburger, 'Open before breakpoint resize'),
+    size(900, [check('.nav-sections', 'visible', 'true'), check('body', 'overflow-y', 'auto')]),
+    size(899, closed),
+    size(1440),
+    step('click', first, 'Open first dropdown', [check(first, 'aria-expanded', 'true')]),
+    step('click', second, 'Open second and close first', [
+      check(first, 'aria-expanded', 'false'), check(second, 'aria-expanded', 'true'),
+    ]),
+    { ...step('press', '', 'Escape closes desktop and returns focus', [
+      check(second, 'aria-expanded', 'false'), check(second, 'focused', 'true'),
+    ]), key: 'Escape' },
+    step('click', first, 'Reopen desktop dropdown'),
+    step('focus', '#outside', 'Focus leaves desktop navigation', [
+      check(first, 'aria-expanded', 'false'), check('#outside', 'focused', 'true'),
+    ]),
+    step('inspect', '#nav', 'Record failed and unmeasurable assertions', [
+      check('#nav', 'visible', 'false'), check('#absent', 'visible', 'true'),
+    ]),
+    step('navigate', '#destination', 'Follow authored destination', [
+      check('body', 'url', `${origin}/destination`),
+    ]),
+  ];
+  let calls = 0;
+  const report = await core.verifyPage({
+    url: `${origin}/page`, apiKey: 'fixture-key', model: 'fixture-model',
+    description: 'Header interactions work.', allowNavigation: true,
+  }, {
+    allowedOrigins: new Set([origin]), signal: AbortSignal.timeout(30000),
+    launch: () => chromium.launch(),
+    modelRequest: async (options, prompt) => {
+      calls += 1;
+      if (calls === 1) {
+        assert.match(JSON.parse(prompt).task, /Navigation is opted in/);
+        return { criteria: [{ criterion: 'Header interactions work.' }], actions };
+      }
+      const { evidence } = JSON.parse(prompt);
+      assert.equal(evidence.length, actions.length + 2);
+      for (const capture of evidence.slice(2, -2)) {
+        assert.equal(capture.actionError, null, capture.label);
+        for (const assertion of capture.assertions) {
+          assert.equal(assertion.passed, true, JSON.stringify({ label: capture.label, assertion }));
+        }
+      }
+      assert.deepEqual(evidence.at(-2).assertions.map((item) => item.passed), [false, null]);
+      assert.equal(evidence.at(-1).assertions[0].passed, true);
+      assert.equal(evidence.at(-1).navigationResponse.ok, true);
+      assert.equal(evidence.at(-1).navigationResponse.url, `${origin}/destination`);
+      assert.ok(evidence[3].state.expanded.some((item) => item.id === 'nav' && item.expanded === 'true'));
+      assert.equal(evidence[3].state.bodyOverflowY, 'hidden');
+      return { findings: [{
+        id: 1, status: 'met', evidence: 'Fixture sequence captured.',
+        evidenceIds: ['E4'], recommendation: '',
+      }] };
+    },
+  });
+  assert.equal(report.url, `${origin}/page`);
+  assert.ok(report.captures[3].assertions.every((item) => item.passed));
+});
+
+test('keeps navigation opt-in and rejects unsafe browser targets and keyboard actions', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent(`<button id="menu" type="button" aria-controls="nav">Menu</button>
+    <div id="nav"></div><form><button id="submit">Submit</button></form>
+    <a id="offsite" href="https://offsite.example/">Offsite</a>
+    <a id="download" href="https://site.example/file" download>Download</a>
+    <a id="window" href="https://site.example/page" target="_blank">Window</a>
+    <a id="credentials" href="https://user:pass@site.example/page">Credentials</a>`);
+  await core.safeInteraction(page, { type: 'click', selector: '#menu' });
+  await assert.rejects(core.safeInteraction(page, { type: 'press', key: 'Enter' }), /Unsupported/);
+  await assert.rejects(core.safeInteraction(page, { type: 'navigate', selector: '#offsite' }), /explicit permission/);
+  for (const selector of ['#offsite', '#download', '#window', '#credentials']) {
+    await assert.rejects(core.safeInteraction(page, { type: 'navigate', selector }, {
+      allowNavigation: true, origin: 'https://site.example',
+    }), /not allowed|Only same-origin/);
+  }
+  await assert.rejects(core.safeInteraction(page, { type: 'focus', selector: '#submit' }), /Only safe/);
+  await assert.rejects(core.safeInteraction(page, { type: 'click', selector: '#submit' }), /Only safe/);
+});
+
 test('captures real desktop/mobile pages and safe interactions while blocking writes and cross-origin requests', async (t) => {
   let writes = 0;
   const server = createServer((request, response) => {
@@ -171,6 +345,7 @@ test('verification UI submits the selected live issue, renders grouped results, 
     }
     assert.equal(input.description, 'Latest selected issue AC.');
     assert.equal(input.url, 'https://main--site--owner.aem.page/page');
+    assert.equal(input.allowNavigation, true);
     await route.fulfill({
       json: {
         score: 50, url: input.url, checkedAt: '2026-12-15T00:00:00Z', blockedRequests: 0,
@@ -178,7 +353,10 @@ test('verification UI submits the selected live issue, renders grouped results, 
           id: index + 1, criterion: `<script>Criterion ${index + 1}</script>`,
           status, evidence: 'Captured browser evidence.', evidenceIds: ['E1'], recommendation: 'Review.',
         })),
-        captures: [{ id: 'E1', label: 'Desktop full page', viewport: { width: 1440, height: 900 }, screenshot: '/9j/2Q==' }],
+        captures: [{
+          id: 'E1', label: 'Desktop full page', viewport: { width: 1440, height: 900 }, screenshot: '/9j/2Q==',
+          assertions: [{ selector: '#nav', property: 'visible', expected: 'true', actual: 'true', passed: true }],
+        }],
       },
     });
   });
@@ -214,6 +392,7 @@ test('verification UI submits the selected live issue, renders grouped results, 
     module.refreshContext();
     document.getElementById('verification-api-key').value = 'fixture';
     document.getElementById('verification-model').value = 'fixture-model';
+    document.getElementById('verification-navigation').checked = true;
     document.getElementById('verification-consent').checked = true;
     document.getElementById('verification-run').click();
   });
@@ -222,6 +401,7 @@ test('verification UI submits the selected live issue, renders grouped results, 
   assert.equal(await page.locator('#verification-met li').count(), 1);
   assert.match(await page.locator('#verification-incorrect').textContent(), /Criterion 2/);
   assert.equal(await page.locator('#verification-report script').count(), 0);
+  assert.match(await page.locator('#verification-captures').textContent(), /Passed: #nav visible/);
   await page.evaluate(() => {
     const field = document.getElementById('verification-page');
     field.value = 'https://other.example/';

@@ -32,7 +32,7 @@ export default function initVerification({
   let daURL = '';
   let overridden = false;
   let controller;
-  const inputs = ['verification-page', 'verification-api-key', 'verification-model', 'verification-consent'];
+  const inputs = ['verification-page', 'verification-api-key', 'verification-model', 'verification-consent', 'verification-navigation'];
 
   function invalidate() {
     get('verification-report').hidden = true;
@@ -113,6 +113,15 @@ export default function initVerification({
       image.src = `data:image/jpeg;base64,${capture.screenshot}`;
       image.loading = 'lazy';
       details.append(image);
+      if (capture.assertions?.length) {
+        const list = element('ul');
+        capture.assertions.forEach((check) => {
+          let outcome = check.passed ? 'Passed' : 'Failed';
+          if (check.passed === null) outcome = 'Could not measure';
+          list.append(element('li', `${outcome}: ${check.selector} ${check.property}; expected ${check.expected}; ${check.error || `observed ${check.actual}`}`));
+        });
+        details.append(list);
+      }
       get('verification-captures').append(details);
     });
     get('verification-score').textContent = report.score;
@@ -179,7 +188,12 @@ export default function initVerification({
       };
       signal.addEventListener('abort', cancelRemote, { once: true });
       const report = await connection.verifyPage({
-        url, apiKey, model, description: issue.description, requestId,
+        url,
+        apiKey,
+        model,
+        description: issue.description,
+        requestId,
+        allowNavigation: get('verification-navigation').checked,
       }, signal);
       signal.throwIfAborted();
       renderReport(report, issue);

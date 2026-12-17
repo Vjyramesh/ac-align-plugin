@@ -124,7 +124,7 @@
       </section>
 
       <section id="verification-view" class="workspace-view" aria-labelledby="verification-title" hidden>
-        <div class="preview-notice"><strong>Browser-based AC verification</strong><p>Uses the selected Jira issue description, real desktop/mobile screenshots, DOM evidence, and safe disclosure/tab interactions. AI judgments require review; untested requirements are marked unverifiable.</p></div>
+        <div class="preview-notice"><strong>Browser-based AC verification</strong><p>Uses the selected Jira issue description, desktop/mobile screenshots, and sequential menu, keyboard, focus, resize, and runtime state checks. AI judgments require review; untested requirements are marked unverifiable.</p></div>
         <div class="section-heading"><h2 id="verification-title">Check the page against the ticket</h2><sp-button variant="secondary" data-workspace="work-items">Choose Jira ticket</sp-button></div>
         <div class="panel">
           <div class="verification-context"><div><p class="eyebrow">SELECTED JIRA TICKET</p><strong data-selected-ticket>No ticket selected. Choose a ticket from Jira work items.</strong></div><span class="badge">AI-assisted browser checks</span></div>
@@ -137,7 +137,8 @@
             <sp-field-label for="verification-api-key">Gemini API key</sp-field-label><sp-textfield id="verification-api-key" type="password" autocomplete="off" label="Verification Gemini API key"></sp-textfield>
             <sp-field-label for="verification-model">Gemini model ID</sp-field-label><sp-textfield id="verification-model" value="gemini-2.5-flash" label="Verification Gemini model ID"></sp-textfield>
           </details>
-          <sp-checkbox id="verification-consent">I am authorized to let Cloudflare inspect this page and send this issue's description and page text, DOM, and screenshots to Google Gemini through the Worker. My Gemini key is forwarded for this run only. I will not include confidential or personal information.</sp-checkbox>
+          <sp-checkbox id="verification-navigation">Also test same-origin navigation links. I authorize inspection of their public destination pages; link clicks may trigger GET requests. Forms, downloads, new windows, and off-origin links remain blocked.</sp-checkbox>
+          <sp-checkbox id="verification-consent">I am authorized to let Cloudflare inspect this page and send this issue's description and page text, DOM, screenshots, and interaction evidence to Google Gemini through the Worker. My Gemini key is forwarded for this run only. I will not include confidential or personal information.</sp-checkbox>
           <div class="actions"><sp-button id="verification-run" variant="accent" disabled>Verify acceptance criteria</sp-button><sp-button id="verification-cancel" variant="secondary" hidden>Cancel verification</sp-button></div>
           <p id="verification-status" role="status" aria-live="polite">Verification not run.</p>
         </div>
