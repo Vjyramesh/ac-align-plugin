@@ -58,6 +58,8 @@ test('requires a valid origin-bound Jira session before starting or cancelling c
     body: JSON.stringify(input()),
   }));
   assert.equal((await call('/verify', 'bad')).status, 401);
+  assert.equal((await call('/site-audit', 'bad')).status, 401);
+  assert.equal((await call('/site-audit', 'b'.repeat(64))).status, 401);
   assert.equal((await call('/verify', 'b'.repeat(64))).status, 401);
   assert.equal((await call('/verify/cancel', 'b'.repeat(64))).status, 401);
   assert.equal((await call('/verify', sessionId, 'https://untrusted.example')).status, 403);
@@ -66,7 +68,43 @@ test('requires a valid origin-bound Jira session before starting or cancelling c
   assert.equal((await call('/verify', sessionId)).status, 200);
   assert.equal((await call('/verify/cancel', sessionId)).status, 200);
   assert.equal(runs, 1);
+  assert.equal((await call('/site-audit', sessionId)).status, 200);
+  assert.equal(runs, 2);
   assert.equal(cancels, 1);
+});
+
+test('browser site audits validate inputs before sharing the verification budget', async () => {
+  const config = configuration({ ...env, VERIFICATION_DAILY_LIMIT: '1' });
+  const db = storage();
+  let audits = 0;
+  const dependencies = {
+    auditSite: async (body, options) => {
+      audits += 1;
+      assert.equal(body.kind, 'site-audit');
+      assert.ok(options.signal);
+      return { seo: { status: 'complete' } };
+    },
+    verifyPage: async () => assert.fail('Site audit must not call the Gemini verifier'),
+  };
+  const verifier = createVerification(config, db, {}, dependencies);
+  const body = {
+    requestId: randomUUID(),
+    kind: 'site-audit',
+    url: `${env.VERIFICATION_PAGE_ORIGINS}/page`,
+    maxPages: 10,
+  };
+  await assert.rejects(
+    verifier.run(sessionId, { ...body, maxPages: 11 }),
+    (error) => error.status === 422,
+  );
+  await assert.rejects(
+    verifier.run(sessionId, { ...body, url: 'https://untrusted.invalid/' }),
+    (error) => error.status === 422,
+  );
+  assert.equal(audits, 0);
+  assert.deepEqual(await verifier.run(sessionId, body), { seo: { status: 'complete' } });
+  assert.equal(audits, 1);
+  await assert.rejects(verifier.run(sessionId, input()), (error) => error.status === 429);
 });
 
 test('persists shared daily quotas across service restarts and does not launch for invalid destinations', async () => {

@@ -5,6 +5,7 @@ import loadSpectrum from './acgen-spectrum.js';
 import initJiraWorkspace from './acgen-jira-ui.js';
 import initVerification from './acgen-verification.js';
 import initQuality from './acgen-quality.js';
+import initSiteAudit from './acgen-site-audit.js';
 
 const get = (id) => document.getElementById(id);
 let jiraConnection;
@@ -15,6 +16,7 @@ let settingsReturnWorkspace = 'overview';
 let jiraWorkspace;
 let verification;
 let quality;
+let siteAudit;
 let auditBusy = false;
 let daContext;
 
@@ -22,7 +24,7 @@ const workspaces = {
   overview: ['Delivery overview', 'Review delivery progress and acceptance criteria for existing Jira work.', 'OVERVIEW'],
   'work-items': ['Jira work items', 'View, review, and update Jira stories and tasks.', 'JIRA WORK ITEMS'],
   verification: ['AC verification', 'Compare a ticket with a selected page and review criterion-level evidence.', 'AC VERIFICATION'],
-  quality: ['Page quality', 'Measure Lighthouse Performance and SEO, then prioritize improvements.', 'PAGE QUALITY'],
+  quality: ['Page quality', 'Review performance, WCAG-related accessibility, and multi-page technical SEO.', 'PAGE QUALITY'],
   settings: ['Workspace settings', 'Manage the connections that power your delivery workflow.', 'SETTINGS'],
 };
 
@@ -44,7 +46,10 @@ function showWorkspace(name, focus = true) {
   get('open-settings').setAttribute('aria-expanded', String(name === 'settings'));
   activeWorkspace = name;
   if (name === 'verification') verification?.refreshContext();
-  if (name === 'quality') quality?.refreshContext();
+  if (name === 'quality') {
+    quality?.refreshContext();
+    siteAudit?.refreshContext();
+  }
   if (focus) get('workspace-title').focus();
 }
 
@@ -111,6 +116,7 @@ function setBusy() {
   get('jira-connect').disabled = busy || Boolean(jiraConnection);
   get('jira-disconnect').disabled = busy || !jiraConnection;
   get('jira-signin-cancel').hidden = !jiraSignin;
+  ['quality-run', 'site-audit-run'].forEach((id) => { get(id).disabled = busy; });
   get('jira-backend').disabled = busy || Boolean(jiraConnection);
   jiraWorkspace?.updateControls(busy);
 }
@@ -136,6 +142,7 @@ async function disconnectJira() {
   jiraWorkspace.reset();
   verification.reset();
   quality.reset();
+  siteAudit.reset();
   setJiraStatus('Not connected. Connect Jira in Settings to sign in with Atlassian.');
   let storageError;
   try {
@@ -207,6 +214,7 @@ async function connectToDA() {
     ({ context: daContext } = await sdk);
     verification.refreshContext();
     quality.refreshContext();
+    siteAudit.refreshContext();
     get('connection').textContent = 'Connected to DA. Review saved page previews against Jira acceptance criteria.';
   } catch {
     get('connection').textContent = 'DA connection failed. Enter page URLs manually.';
@@ -257,8 +265,15 @@ async function init() {
       showError,
     });
     quality = initQuality({ getDAContext: () => daContext, onBusy, showError });
+    siteAudit = initSiteAudit({
+      getConnection: () => jiraConnection,
+      getDAContext: () => daContext,
+      onBusy,
+      showError,
+    });
     verification.refreshContext();
     quality.refreshContext();
+    siteAudit.refreshContext();
     setBusy();
     get('loading').hidden = true;
     get('app').inert = false;

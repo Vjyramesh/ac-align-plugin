@@ -238,7 +238,8 @@ export default function initVerification({
     } catch (error) {
       get('verification-report').hidden = true;
       get('verification-status').textContent = signal.aborted
-        ? 'Verification cancelled or timed out. No score was produced.' : 'Verification failed. No score was produced.';
+        ? 'Verification cancelled or timed out. No score was produced.'
+        : `Verification failed. No score was produced. ${error.message}`;
       if (!signal.aborted) showError(error.message);
     } finally {
       clearTimeout(timeout);

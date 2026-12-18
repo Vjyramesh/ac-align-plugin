@@ -21,9 +21,9 @@
           <button type="button" data-workspace="overview" aria-controls="overview-view" aria-current="page"><span class="nav-number" aria-hidden="true">01</span><span>Overview<small>Sprint &amp; project progress</small></span></button>
           <button type="button" data-workspace="work-items" aria-controls="work-items-view"><span class="nav-number" aria-hidden="true">02</span><span>Jira work items<small>Stories, tasks &amp; updates</small></span></button>
           <button type="button" data-workspace="verification" aria-controls="verification-view"><span class="nav-number" aria-hidden="true">03</span><span>AC verification<small>Requirements vs. page</small></span></button>
-          <button type="button" data-workspace="quality" aria-controls="quality-view"><span class="nav-number" aria-hidden="true">04</span><span>Page quality<small>Lighthouse &amp; SEO</small></span></button>
+          <button type="button" data-workspace="quality" aria-controls="quality-view"><span class="nav-number" aria-hidden="true">04</span><span>Page quality<small>Accessibility &amp; SEO</small></span></button>
         </nav>
-        <div class="sidebar-note"><span class="badge">Jira MCP workspace</span><p>Review acceptance criteria and delivery quality.</p><small>AC verification uses Cloudflare Browser Rendering. Performance and SEO use Google PageSpeed Insights.</small></div>
+        <div class="sidebar-note"><span class="badge">Jira MCP workspace</span><p>Review acceptance criteria and delivery quality.</p><small>Cloudflare runs AC verification, axe accessibility checks, and SEO crawls. PageSpeed Insights supplies Lighthouse scores.</small></div>
       </aside>
       <main class="workspace-main">
       <header class="workspace-header">
@@ -198,6 +198,61 @@
           <p class="hint">Failed audits are ordered by audit score, then Lighthouse category weight. Manual checks and unscored diagnostics require review. These are lab findings, not field Core Web Vitals certification. Nothing is written to Jira.</p>
         </section>
         </div>
+        <section class="panel" aria-labelledby="site-audit-title">
+          <p class="eyebrow">PLAYWRIGHT + AXE / TECHNICAL SEO</p>
+          <h3 id="site-audit-title">WCAG checks and multi-page SEO crawl</h3>
+          <p>Audit the starting page with axe on desktop (1440x900), tablet (768x1024), and mobile (390x844). Then inspect up to 10 public HTML pages discovered on the same origin for technical SEO issues, including duplicate metadata.</p>
+          <p class="hint">Requires Jira sign-in only to authorize the Worker browser service, not a selected ticket or Gemini key. Uses the same allowed page origins, three-minute deadline, and shared daily browser limit as AC verification. No page content is sent to Gemini or PageSpeed by this audit. Reports stay in page memory.</p>
+          <sp-field-label for="site-audit-page">Starting public page URL</sp-field-label>
+          <sp-textfield id="site-audit-page" label="Starting public page URL" placeholder="https://main--repo--owner.aem.page/"></sp-textfield>
+          <div class="actions"><sp-button id="site-audit-use-da" variant="secondary" type="button">Use current DA document</sp-button></div>
+          <label for="site-audit-pages">Maximum SEO pages (including starting page)</label>
+          <select id="site-audit-pages"><option value="1">1</option><option value="5">5</option><option value="10" selected>10</option></select>
+          <sp-checkbox id="site-audit-consent">I authorize Cloudflare to inspect this public page at all three viewports and crawl its public same-origin links up to the selected limit. I will not include confidential, personal, or authenticated content. Forms, downloads, sign-in routes, and write requests are not tested.</sp-checkbox>
+          <div class="actions"><sp-button id="site-audit-run" variant="accent" type="button">Run WCAG checks &amp; SEO crawl</sp-button><sp-button id="site-audit-cancel" variant="secondary" type="button" hidden>Cancel browser audit</sp-button><sp-button id="site-audit-clear" variant="secondary" type="button">Clear browser audit</sp-button></div>
+          <p id="site-audit-status" role="status" aria-live="polite">Browser accessibility audit and SEO crawl not run.</p>
+        </section>
+        <div id="site-audit-report" hidden>
+          <p id="site-audit-context" class="hint"></p>
+          <section class="panel" aria-labelledby="site-audit-accessibility-title">
+            <h3 id="site-audit-accessibility-title">Automated WCAG-related findings</h3>
+            <p class="hint">axe rules tagged WCAG 2.0, 2.1, and 2.2 levels A/AA are checked where supported. Violations include affected elements, rule references, and remediation evidence. Incomplete checks require human review. Only the initial page state is audited; open menus, dialogs, and full user journeys require additional testing. Passing automated rules does not establish WCAG conformance.</p>
+            <div id="site-audit-accessibility"></div>
+          </section>
+          <section class="panel" aria-labelledby="site-audit-seo-title">
+            <h3 id="site-audit-seo-title">Detailed SEO recommendations</h3>
+            <p class="hint">Recommendations describe observed evidence, a fix, and a retest. Metadata length and heading advice are heuristics, not ranking requirements. Respect robots exclusions and review skipped pages and crawl limits; no full-site coverage or search-ranking score is implied.</p>
+            <div id="site-audit-seo"></div>
+          </section>
+        </div>
+        <section class="panel" aria-labelledby="site-audit-manual-title">
+          <h3 id="site-audit-manual-title">Manual WCAG 2.2 AA and SEO review</h3>
+          <p>These are required human-review prompts, not automated passes. Keep evidence for each applicable check.</p>
+          <details>
+            <summary>WCAG manual checks</summary>
+            <ul>
+              <li><strong>Keyboard and focus:</strong> complete all tasks using only the keyboard; check order, visible focus, absence of traps, and focus not obscured by sticky content (2.1.1, 2.1.2, 2.4.3, 2.4.7, 2.4.11).</li>
+              <li><strong>Screen readers and meaning:</strong> verify names, roles, state changes, labels, errors, headings, landmarks, alternative text quality, and status announcements (1.1.1, 1.3.1, 3.3.1, 3.3.2, 4.1.2, 4.1.3).</li>
+              <li><strong>Zoom, reflow, and contrast:</strong> test text at 200%, reflow at 320 CSS pixels, text-spacing overrides, and contrast in hover/focus/error states. Review permitted exceptions rather than blindly failing complex content (1.4.3, 1.4.4, 1.4.10, 1.4.11, 1.4.12).</li>
+              <li><strong>Touch and input:</strong> check target size/spacing and alternatives to dragging, multi-point gestures, and motion activation (2.5.1, 2.5.4, 2.5.7, 2.5.8).</li>
+              <li><strong>Forms and authentication:</strong> check accessible help and error recovery, avoid unnecessary repeated entry, and provide authentication that meets cognitive accessibility requirements (3.2.6, 3.3.7, 3.3.8).</li>
+              <li><strong>Media, motion, and timing:</strong> review captions/audio description, pause controls, time limits, and flashing content where applicable (1.2.2, 1.2.3, 1.2.5, 2.2.1, 2.2.2, 2.3.1).</li>
+            </ul>
+            <a href="https://www.w3.org/WAI/WCAG22/quickref/" target="_blank" rel="noopener noreferrer">Full WCAG 2.2 reference, including applicability and exceptions</a>
+          </details>
+          <details>
+            <summary>SEO checks beyond the bounded crawl</summary>
+            <ul>
+              <li>Use Search Console URL Inspection to confirm actual indexability, rendered content, Google-selected canonical, and production indexing directives. Preview noindex policies may be intentional.</li>
+              <li>Validate XML sitemaps and robots.txt against production URLs; review redirects, removed pages, pagination, and orphan URLs beyond discovered links.</li>
+              <li>Validate structured-data semantics and rich-result eligibility with the appropriate validator; valid JSON alone does not establish valid schema.</li>
+              <li>Review hreflang reciprocity and canonical language variants across all locales; cross-origin variants are outside this crawl.</li>
+              <li>Review content intent, uniqueness, internal linking, descriptive anchors, and metadata relevance with an editor. Word counts and fixed title lengths do not establish quality.</li>
+              <li>Use field Core Web Vitals and search performance data for real-user experience and discovery trends; a lab score does not guarantee rankings.</li>
+            </ul>
+            <a href="https://developers.google.com/search/docs/fundamentals/seo-starter-guide" target="_blank" rel="noopener noreferrer">Google Search SEO guidance</a>
+          </details>
+        </section>
       </section>
 
       <section id="settings-view" class="workspace-view" aria-labelledby="settings-title" hidden>

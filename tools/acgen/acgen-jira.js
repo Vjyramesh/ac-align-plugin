@@ -368,6 +368,11 @@ export class JiraConnection {
     return this.client.verifyPage(input, signal);
   }
 
+  async auditSite(input, signal) {
+    if (!this.cloudId || !this.client.auditSite) throw new Error('Connect Jira through the updated Cloudflare Worker before running browser audits.');
+    return this.client.auditSite(input, signal);
+  }
+
   async cancelVerification(requestId) {
     return this.client.cancelVerification(requestId);
   }
@@ -471,6 +476,10 @@ export class JiraBridgeClient {
 
   async verifyPage(input, signal) {
     return this.request('/verify', 'POST', input, { signal, timeout: 190000 });
+  }
+
+  async auditSite(input, signal) {
+    return this.request('/site-audit', 'POST', input, { signal, timeout: 190000 });
   }
 
   async cancelVerification(requestId) {

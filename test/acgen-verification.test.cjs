@@ -437,7 +437,10 @@ test('verification UI submits the selected live issue, renders grouped results, 
     }
     const input = route.request().postDataJSON();
     if (input.url === 'https://other.example/') {
-      await route.fulfill({ status: 422, json: { error: 'Fixture model failure.' } });
+      await route.fulfill({
+        status: 429,
+        json: { error: 'The shared daily verification limit has been reached. Try again after midnight UTC.' },
+      });
       return;
     }
     assert.equal(input.description, 'Latest selected issue AC.');
@@ -528,6 +531,7 @@ test('verification UI submits the selected live issue, renders grouped results, 
     document.getElementById('verification-run').click();
   });
   await page.waitForFunction(() => document.getElementById('verification-status').textContent.includes('Verification failed'));
-  assert.match(await page.locator('#error').textContent(), /Fixture model failure/);
+  assert.match(await page.locator('#error').textContent(), /shared daily verification limit/);
+  assert.match(await page.locator('#verification-status').textContent(), /shared daily verification limit/);
   assert.equal(await page.locator('#verification-report').getAttribute('hidden'), '');
 });

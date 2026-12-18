@@ -1,5 +1,6 @@
 import { HttpError } from './config.js';
 import { VerificationError, validateVerificationInput, verifyPage } from './verification-core.js';
+import { auditSite, validateSiteAuditInput } from './site-audit.js';
 
 const requestIdentifier = (value) => typeof value === 'string'
   && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(value);
@@ -7,6 +8,7 @@ const BUDGET_KEY = 'verification-budget:v1';
 
 export default function createVerification(config, storage, binding, dependencies = {}) {
   const runPage = dependencies.verifyPage || verifyPage;
+  const runSiteAudit = dependencies.auditSite || auditSite;
   const launchBrowser = dependencies.launch;
   let active;
   const cancelled = new Map();
@@ -32,8 +34,10 @@ export default function createVerification(config, storage, binding, dependencie
     if (!status().available) throw new HttpError(503, 'Cloudflare browser verification is not configured. Deploy the BROWSER binding and allowed page origins.');
     if (active) throw new HttpError(409, 'Another verification is running. Wait before retrying.');
     if (cancelled.has(`${sessionId}:${input.requestId}`)) throw new HttpError(409, 'Verification was cancelled.');
+    const siteAudit = input.kind === 'site-audit';
     try {
-      validateVerificationInput(input, config.verificationOrigins);
+      if (siteAudit) validateSiteAuditInput(input, config.verificationOrigins);
+      else validateVerificationInput(input, config.verificationOrigins);
     } catch (error) {
       if (error instanceof VerificationError) throw new HttpError(422, error.message);
       throw error;
@@ -62,7 +66,8 @@ export default function createVerification(config, storage, binding, dependencie
       });
       reserved = true;
       signal.throwIfAborted();
-      return await runPage(input, {
+      const runBrowser = siteAudit ? runSiteAudit : runPage;
+      return await runBrowser(input, {
         allowedOrigins: config.verificationOrigins,
         assetOrigins: config.verificationAssetOrigins,
         signal,

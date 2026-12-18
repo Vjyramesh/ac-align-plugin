@@ -141,7 +141,11 @@ export function createHandler(config, service) {
       const [, id] = match;
       if (request.method === 'POST' && url.pathname === '/verify') {
         const input = await json(request);
-        return send(headers, await service.verify(id, pluginOrigin, input, request.signal));
+        return send(headers, await service.verify(id, pluginOrigin, { ...input, kind: 'verification' }, request.signal));
+      }
+      if (request.method === 'POST' && url.pathname === '/site-audit') {
+        const input = await json(request);
+        return send(headers, await service.verify(id, pluginOrigin, { ...input, kind: 'site-audit' }, request.signal));
       }
       if (request.method === 'POST' && url.pathname === '/verify/cancel') {
         const input = await json(request);

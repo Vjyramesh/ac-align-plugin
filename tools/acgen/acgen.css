@@ -698,6 +698,21 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.acgen #site-audit-report {
+  overflow-wrap: anywhere;
+}
+
+.acgen #site-audit-report pre {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.acgen #site-audit-report details {
+  margin: 12px 0;
+}
+
 .acgen .metric-card {
   padding: 20px;
 }

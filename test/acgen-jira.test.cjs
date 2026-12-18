@@ -104,11 +104,13 @@ test('uses the Worker bridge without browser cookies or Atlassian credentials', 
   await client.acknowledgeWrite('WEB-1');
   await client.verifyPage({ requestId: 'fixture-request', url: 'https://page.example/' }, new AbortController().signal);
   await client.cancelVerification('fixture-request');
+  await client.auditSite({ requestId: 'site-audit', url: 'https://page.example/', maxPages: 10 }, new AbortController().signal);
   await client.close();
   assert.deepEqual(requests.map(request => request.url), [
     'http://localhost:3101/rpc', 'http://localhost:3101/rpc',
     'http://localhost:3101/acknowledge', 'http://localhost:3101/verify',
-    'http://localhost:3101/verify/cancel', 'http://localhost:3101/session',
+    'http://localhost:3101/verify/cancel', 'http://localhost:3101/site-audit',
+    'http://localhost:3101/session',
   ]);
   assert.equal(requests[0].credentials, 'omit');
   assert.equal(requests[0].headers.Authorization, 'Bearer opaque-application-session');
@@ -117,7 +119,8 @@ test('uses the Worker bridge without browser cookies or Atlassian credentials', 
   assert.equal(JSON.parse(requests[3].body).requestId, 'fixture-request');
   assert.equal(requests[3].headers.Authorization, 'Bearer opaque-application-session');
   assert.equal(JSON.parse(requests[4].body).requestId, 'fixture-request');
-  assert.equal(requests[5].method, 'DELETE');
+  assert.equal(JSON.parse(requests[5].body).maxPages, 10);
+  assert.equal(requests[6].method, 'DELETE');
   assert.equal(client.session, '');
 });
 

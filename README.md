@@ -35,7 +35,9 @@ The plugin has a desktop sidebar and compact navigation on smaller screens:
   recommendations, and desktop/mobile screenshot evidence.
 - **Page quality** runs live Lighthouse Performance and SEO audits for a public
   URL, with mobile/desktop selection, a configurable target (default 90), and
-  findings from the actual run.
+  findings from the actual run. Its separate Cloudflare browser audit checks
+  WCAG-related axe rules on desktop, tablet, and mobile, and crawls up to ten
+  public same-origin pages for detailed SEO recommendations.
 - The **settings gear** opens the existing Jira connection controls. Back returns
   to the workspace you came from; navigating does not clear review reports.
 
@@ -87,6 +89,57 @@ Quota, network, invalid-response, and Lighthouse runtime failures display no sco
 No automatic retries are made. **Cancel** stops waiting locally; Google may finish
 an already-started run. Requests time out after two minutes.
 **Clear audit** removes the report and PageSpeed key without disconnecting Jira.
+
+### Browser WCAG checks and multi-page SEO
+
+1. Connect Jira in Settings to authorize Worker browser usage. This audit does
+   not read a selected issue, call Gemini, or need a Gemini/PageSpeed key.
+2. In **Page quality**, use **WCAG checks and multi-page SEO crawl**. Enter a
+   public URL whose exact origin is in `VERIFICATION_PAGE_ORIGINS`, or use
+   the current DA document. Preview saved changes first.
+3. Choose 1, 5, or 10 SEO pages (default 10, including the starting page), review
+   the crawl permission, and click **Run WCAG checks & SEO crawl**.
+4. Review separate desktop (1440×900), tablet (768×1024), and mobile (390×844)
+   axe results for the starting page. Findings include rule IDs, WCAG tags,
+   affected selectors/HTML, remediation evidence, and rule-help links.
+   Incomplete checks and viewport errors are shown separately, never as passes.
+5. Review the bounded crawl's inspected/skipped URLs, coverage warnings,
+   page-specific SEO recommendations, and cross-page duplicate metadata.
+   Each recommendation includes observed evidence, a fix, and a retest.
+
+The Worker bundles `axe-core`; it does not fetch executable test code from a
+CDN at runtime. The check targets rules tagged WCAG 2.0/2.1/2.2 A/AA supported
+by the installed axe version. Rule counts are not a WCAG conformance score.
+Only the initially rendered state is checked, not every open menu, dialog,
+or authenticated journey. Use the included manual WCAG 2.2 AA checklist and
+[W3C reference](https://www.w3.org/WAI/WCAG22/quickref/) for keyboard, screen-reader,
+zoom/reflow, media, touch, forms, and other applicable requirements.
+
+The SEO crawler follows discovered public HTML links on the starting origin,
+respects robots exclusions, and excludes query-string URLs, credentials,
+sign-in/write routes, and downloads. It does not claim whole-site coverage.
+Browser navigation redirects are conservatively blocked to prevent unchecked
+redirect chains; audit the final public URL directly when a redirect is reported.
+The crawler has an internal deadline and reports interrupted coverage as partial,
+not clean. Accessibility results apply only to the starting page, not every crawled URL.
+Metadata lengths and heading guidance are heuristics, not ranking requirements;
+valid JSON alone does not establish valid structured-data semantics. Review
+the manual SEO checklist for production indexing, sitemap coverage, rich results,
+international targeting, editorial quality, and field performance data.
+
+This audit runs entirely in Cloudflare's browser, without sending page content
+to Gemini or PageSpeed. It shares AC verification's browser concurrency, exact
+origin/asset restrictions, cancellation, three-minute deadline, and 20-start
+daily limit. One combined accessibility/crawl run consumes one start, including
+failed or cancelled runs. Reports remain in page memory and are cleared on
+input changes, Clear browser audit, or Jira disconnect. There are no Jira writes.
+Lighthouse remains a separate Google request with its own consent and quotas.
+
+Browser audit regression tests:
+
+```sh
+node --test test/acgen-site-audit.test.cjs test/acgen-site-audit-ui.test.cjs
+```
 
 ### Hosted AC verification
 
@@ -152,8 +205,8 @@ separate from `PLUGIN_ORIGINS`, which controls who can call the Worker.
 Limits: 32,000 description characters, 50 extracted criteria, 24 interaction steps per viewport
 (up to eight assertions each),
 16,000-pixel page height, 2 MiB per screenshot, one verification at a time, and
-three minutes per service request. `VERIFICATION_DAILY_LIMIT = "3"` limits browser
-verification starts across all users to three per UTC day. The count and an
+three minutes per service request. `VERIFICATION_DAILY_LIMIT = "20"` limits browser
+verification starts across all users to twenty per UTC day. The count and an
 in-flight lease persist across Worker restarts; failed/cancelled starts still
 count. Changing this limit requires redeployment. Cloudflare and Gemini quotas
 and usage charges apply independently; the app never upgrades the account plan.
@@ -349,7 +402,7 @@ until the public origin and encryption secret are configured.
    deployments; changing or losing it invalidates existing sessions. Never put
    the key in the plugin, deployment variables, or committed files.
 4. Request `https://YOUR-WORKER.workers.dev/health`; expect HTTP 200 and
-   `{"ok":true,"verification":{"available":true,"dailyLimit":3}}` when the browser
+   `{"ok":true,"verification":{"available":true,"dailyLimit":20}}` when the browser
    binding and allowed verification origins are configured. This checks
    configuration, not a browser launch or Atlassian account access.
    Enter that Worker origin in the plugin's **Jira Cloudflare Worker URL** field.
